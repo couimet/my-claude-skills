@@ -4,8 +4,8 @@
 #
 # The prose rules in /prose-style split into two kinds. The mechanical ones are
 # exactly detectable from the text, and this script owns them. The judgment
-# ones (AI-writing tells, filler, whether a hedge survived a conciseness pass)
-# are not, and a reader still has to make those.
+# ones (AI-writing tells, vague attributions, generic positive conclusions) are
+# not, and a reader still has to make those.
 #
 # The point is token cost, not convenience. Re-reading a generated file to
 # check it by eye pulls the whole file back into context; this prints a handful
@@ -23,6 +23,9 @@
 #   P003  plain-text line reference ("lines 26-37", "Line 539")
 #   P004  short-form GitHub reference (#NNN, PR #NNN, issue #NNN)
 #   P005  relative .claude-work/ path
+#   P006  filler or marketing phrase ("in order to", "seamless", "robust")
+#   P007  em dash
+#   P008  mid-stream self-correction phrase ("oh wait", "I now realize", "hmm")
 #
 # Exit codes:
 #   0  — no findings
@@ -37,6 +40,12 @@ Usage: check-prose.sh <file>
 
 Reports mechanical prose violations by line number. Prints nothing and exits 0
 when the file is clean. Exits 1 when it finds something, 2 on a usage error.
+
+Codes:
+  P001 hard wrap          P005 relative .claude-work/ path
+  P002 backtick code ref  P006 filler or marketing phrase
+  P003 plain-text line ref P007 em dash
+  P004 short-form GitHub ref P008 self-correction phrase
 
   --help  Show this help message
 EOF
@@ -183,6 +192,21 @@ while IFS= read -r line || [ -n "$line" ]; do
   # --- P005: relative .claude-work/ path ----------------------------------
   if printf '%s' "$line" | grep -qE '(^|[^/A-Za-z0-9_.])\.claude-work/'; then
     report "$lineno" "P005" "relative .claude-work/ path; report it absolute"
+  fi
+
+  # --- P006: filler or marketing phrase -----------------------------------
+  if printf '%s' "$line" | grep -qiE '\b(in order to|due to the fact that|seamless|robust)\b'; then
+    report "$lineno" "P006" "filler or marketing phrase; use a plain word"
+  fi
+
+  # --- P007: em dash ------------------------------------------------------
+  if printf '%s' "$line" | grep -q '—'; then
+    report "$lineno" "P007" "em dash; use a comma, a colon, or a period"
+  fi
+
+  # --- P008: mid-stream self-correction phrase ----------------------------
+  if printf '%s' "$line" | grep -qiE '\b(oh wait|I now realize|hmm)\b'; then
+    report "$lineno" "P008" "self-correction phrase; remove the in-progress wording"
   fi
 
   prev_text="$line"

@@ -92,6 +92,27 @@ teardown() {
   [[ "$output" == *"P005"* ]] || false
 }
 
+@test "check-prose: P006 flags a filler or marketing phrase" {
+  printf '# Title\n\nWe did it in order to make the output seamless.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"P006"* ]] || false
+}
+
+@test "check-prose: P007 flags an em dash" {
+  printf '# Title\n\nThe fix works — and it is small.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"P007"* ]] || false
+}
+
+@test "check-prose: P008 flags a mid-stream self-correction phrase" {
+  printf '# Title\n\nOh wait, the second path is better.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"P008"* ]] || false
+}
+
 # =============================================================
 # Exemptions. A checker that cried wolf on its own documentation would be
 # turned off, and these skills document the very forms it flags.

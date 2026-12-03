@@ -4,7 +4,7 @@ version: 2026.11.18@1d06bc6
 description: Collect a user's acknowledgment from a questions wave file or a working document, without reading either into context. Resolves the wave when no path is given, and owns the procedure for finalizing a pending stub.
 argument-hint: '[path-to-wave-file]'
 user-invocable: true
-allowed-tools: Bash(*/skills/question/extract-answers.sh *), Bash(*/skills/answers-ready/find-waves.sh *), Bash(*/skills/answers-ready/classify-ack.sh *), AskUserQuestion
+allowed-tools: Read, Bash(*/skills/question/extract-answers.sh *), Bash(*/skills/answers-ready/find-waves.sh *), Bash(*/skills/answers-ready/classify-ack.sh *), AskUserQuestion
 ---
 
 # Answers Ready
@@ -68,12 +68,4 @@ Run it once per wave file of the sequence, because a resume needs every wave's a
 
 ## Step 4: Finalizing a pending stub
 
-A composite skill that gated its working document on a grill left a pending stub behind: a banner, an outline, and no finalized content. This is the procedure that closes it, and it is the same for every caller. A caller names only what differs: what the document is, which of its sections the answers resolve, and what happens to its pointer.
-
-1. **Check the extractor's output before anything else.** `UNANSWERED:` means stop, name those questions, and wait. `HELD:` above zero means the run is paused: resume grilling by re-running `/g2q`, using the stub's outline plus every answer collected so far as its topic, report the new wave file path, and wait for the user to answer it. The stub stays pending through the pause.
-2. **Only when the newest wave file holds nothing** do you fold every answer from every wave into the document and rewrite the stub into the finalized version, resolving each ambiguity per its answer.
-3. **Remove the pending-stub banner line.**
-4. **Rewrite the same file**, so any pointer that already targets it stays valid.
-5. **Report the finalized path and STOP**, matching the caller's no-questions-raised output.
-
-The document is drafted once and finalized once, at the end of the wave sequence. No step before this one writes the finalized version when the gate raised questions.
+When the file is a pending stub, read `~/.claude/skills/answers-ready/finalize-stub.md` and follow it.

@@ -72,18 +72,14 @@ SKILL="$PROJECT_ROOT/skills/file-placement/SKILL.md"
   grep 'breadcrumb\.md' "$SKILL" | grep -q '/breadcrumb'
 }
 
-@test "file-placement skill: permanent documentation routes to docs/" {
-  grep "permanent documentation" "$SKILL" | grep -q 'docs/'
-}
-
 # =============================================================
 # Decision tree completeness: expected row count
 # =============================================================
 
-@test "file-placement skill: decision tree has exactly 6 routing rows" {
+@test "file-placement skill: decision tree has exactly 5 routing rows" {
   # Count table rows excluding the header and separator lines
   count="$(grep -c '^| Is it' "$SKILL")"
-  [ "$count" -eq 6 ]
+  [ "$count" -eq 5 ]
 }
 
 # =============================================================

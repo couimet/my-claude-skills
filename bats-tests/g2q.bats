@@ -25,7 +25,7 @@ load test_helper
 # target-path.sh folds the gitignore check in itself, so the chain that used to
 # require an ensure-gitignore entry here is gone. A caller that writes a working
 # file needs the path helper and nothing else.
-@test "g2q: allowed-tools cover the /question transitive chain" {
+@test "g2q: allowed-tools cover the path helper it calls" {
   grep "^allowed-tools:" "$PROJECT_ROOT/skills/g2q/SKILL.md" | grep -q 'Bash(\*/skills/issue-context/target-path.sh \*)'
   ! grep "^allowed-tools:" "$PROJECT_ROOT/skills/g2q/SKILL.md" | grep -q 'ensure-gitignore'
 }
@@ -101,7 +101,7 @@ load test_helper
 # what differs, so the shared phrasing is asserted there and the callers are
 # asserted to delegate.
 @test "answers-ready: Step 4 re-grills the stub outline plus collected answers" {
-  grep -q "using the stub's outline plus every answer collected so far" "$PROJECT_ROOT/skills/answers-ready/SKILL.md"
+  grep -q "using the stub's outline plus every answer collected so far" "$PROJECT_ROOT/skills/answers-ready/finalize-stub.md"
 }
 
 @test "both consumers delegate finalizing to /answers-ready" {
@@ -140,8 +140,9 @@ load test_helper
   grep -q "/g2q.*single source of trigger truth" "$PROJECT_ROOT/skills/tackle-pr-comment/SKILL.md"
 }
 
-@test "g2q skill: creates the questions file via /question --format-only" {
-  grep -q "/question --format-only" "$PROJECT_ROOT/skills/g2q/SKILL.md"
+@test "g2q skill: resolves its own wave-file path, not through /question --format-only" {
+  grep -q 'target-path.sh --type questions' "$PROJECT_ROOT/skills/g2q/SKILL.md"
+  ! grep -q "/question --format-only" "$PROJECT_ROOT/skills/g2q/SKILL.md"
 }
 
 @test "g2q skill: emits a wave file whenever the run's state changes" {
@@ -175,8 +176,8 @@ load test_helper
 }
 
 @test "answers-ready: a paused grill drains its waves before finalizing" {
-  grep -q 're-running `/g2q`' "$PROJECT_ROOT/skills/answers-ready/SKILL.md"
-  grep -q "stays pending through the pause" "$PROJECT_ROOT/skills/answers-ready/SKILL.md"
+  grep -q 're-running `/g2q`' "$PROJECT_ROOT/skills/answers-ready/finalize-stub.md"
+  grep -q "stays pending through the pause" "$PROJECT_ROOT/skills/answers-ready/finalize-stub.md"
 }
 
 @test "question skill: delegation relay states no questions without a filepath" {
