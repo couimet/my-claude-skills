@@ -1,7 +1,7 @@
 ---
 name: skill-hooks
 version: 2026.11.18@1d06bc6
-description: Explains the skill extension hook mechanism — how projects can customize global skills like /start-issue and /finish-issue with project-local additions
+description: How a project customizes a global skill with a project-local {skill}-hook skill. Auto-consulted when adding an extension point.
 user-invocable: false
 allowed-tools:
 ---
@@ -12,7 +12,7 @@ Explains the hook mechanism that lets projects extend global skills with project
 
 ## How It Works
 
-Some skills (like `/start-issue`, `/finish-issue`, `/start-side-quest`, `/create-github-issue`, `/fork-side-item`, `/save-prompt`, and `/commit-plan`) include hook points — prose references to a companion skill that a project can optionally define. When the parent skill runs, Claude Code resolves the hook reference across all skill directories. If the project has the hook skill, its requirements are incorporated. If not, the vanilla skill runs unchanged.
+Some skills include hook points — prose references to a companion skill that a project can optionally define. When the parent skill runs, Claude Code resolves the hook reference across all skill directories. If the project has the hook skill, its requirements are incorporated. If not, the vanilla skill runs unchanged.
 
 ## Convention
 
@@ -27,6 +27,7 @@ A project creates a foundation skill in `.claude/skills/` with the name `{parent
 | `/fork-side-item`      | `fork-side-item-hook`      | Refusal checks, tracker search, worker-prompt lines, after-fork steps |
 | `/save-prompt`         | `save-prompt-hook`         | After-save steps                                                      |
 | `/commit-plan`         | `commit-plan-hook`         | Paths each plan leaves out, lines the plan prints first               |
+| `/tackle-pr-comment`   | `tackle-pr-comment-hook`   | Additional analysis requirements, action-plan steps, decision gates   |
 
 Hook skills are foundation skills (`user-invocable: false`). They are consulted by their parent skill, never invoked directly by the user.
 

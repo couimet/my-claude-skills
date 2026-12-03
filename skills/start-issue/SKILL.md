@@ -117,7 +117,7 @@ Where `<branch>` is the rendered template value (e.g., `issues/248`) and `<BASE_
 
 ## Step 4: Create Implementation Plan Working Document
 
-Before drafting the plan, re-read the issue body, any parent issue, and the files surfaced in Step 3. Think through actual file and function names, step ordering, and dependencies before writing. The plan is the highest-leverage artifact this skill produces. Treat it as such. See `/pre-write` for the think-before-writing rule. If any aspect of the plan is unclear after this review, use `/question` before writing.
+Before drafting the plan, re-read the issue body, any parent issue, and the files surfaced in Step 3. Think through actual file and function names, step ordering, and dependencies before writing. The plan is the highest-leverage artifact this skill produces. Treat it as such. If any aspect of the plan is unclear after this review, use `/question` before writing.
 
 **Grill before writing anything.** Work the plan out in-session and run `/g2q` on it as a topic, passing the plan you have reasoned out rather than a file. Do not write a draft file first. A draft costs output tokens to write and buys nothing on the common path, where grilling raises no questions and the real plan is written seconds later. `/g2q` grills for genuinely open ambiguities (applying the trigger predicate at its top, the single source of trigger truth), creates a questions file under the issue's `<folder>/questions/` directory (from Step 2) when it finds any, and reports whether any were raised and, when raised, whether the run is paused or complete. The report gates how the working document is created in 4a/4b:
 
@@ -258,7 +258,7 @@ This skill is for planning only. After reporting status:
 
 ## Step 6: Finalize the Plan After Answers
 
-Only reached when Step 4's grilling gate raised questions and the working document is a pending stub. `/answers-ready` owns this procedure: follow its Step 4.
+Only reached when Step 4's grilling gate raised questions and the working document is a pending stub. `/answers-ready` owns this procedure: follow `~/.claude/skills/answers-ready/finalize-stub.md`.
 
 This skill's specifics: the document is the implementation plan, the answers resolve its ambiguities and any decision that became an assumption goes under `## Assumptions Made`, the re-grill topic is the stub's outline plus every answer collected so far, and the active-plan pointer (4c) already targets the file and stays valid. Report the finalized plan path and STOP, matching the no-questions-raised output in Step 5.
 

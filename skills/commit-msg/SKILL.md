@@ -14,15 +14,11 @@ Create a commit message file in `.claude-work/`. You write the message. The user
 
 ## Output format rule (read before writing anything)
 
-See `/pre-write` for the think-before-writing rule: complete all reasoning before writing the first word.
-
 **Every paragraph in the body is ONE continuous line.** No line breaks at 72, 80, or any fixed column. Use line breaks only for structural separation: between paragraphs, before/after the Benefits list, around code blocks. This overrides your default instinct to wrap long prose. See `/prose-style` for the full rationale.
 
 ## Core Principle
 
 Focus on **WHY**, not **WHAT**. The git diff already shows what changed. The commit message explains the motivation, the problem being solved, and the benefits. Message depth should scale with the cognitive load of the change. Not every commit needs a body or Benefits section.
-
-The diff is also the filter for WHICH changes to describe. If a change was added then reverted in the same working tree, it never happened. Don't mention it. Only include reasoning and decisions that relate to files and changes visible in the actual diff.
 
 Always create a new file. Never edit an existing commit-msg file. `target-path.sh` already guarantees a unique filename. Old files stay on disk as historical artifacts. Two invocations without an intermediate commit simply produce two files — the user picks whichever they want at commit time.
 
@@ -60,39 +56,21 @@ Before writing, assess the change and pick a tier. The heuristic: if you can't a
 
 With a scope, the stdout of Step 0 is the effective diff: skip this section, and ask no question. A change outside the scope is not part of the message. Never name a patch file in the message.
 
-With no scope, run these four commands as parallel tool calls. They are independent.
+With no scope, run these two commands as parallel tool calls. They are independent.
 
 ```bash
 git diff --stat
 ```
 
 ```bash
-git diff
-```
-
-```bash
 git diff --cached --stat
 ```
 
-```bash
-git diff --cached
-```
+Read the result by what printed output:
 
-### Resolve the Effective Diff
-
-After capture, determine which diff(s) produced output:
-
-- **Only unstaged changes (plain `git diff` produced output, `--cached` is empty):** The user hasn't staged anything. Use the plain diff as the single source of truth.
-- **Only staged changes (`--cached` produced output, plain is empty):** The user staged everything. Use the cached diff.
-- **Both produced output (mix):** Use `AskUserQuestion` with a single question:
-
-  - **Header:** `Diff scope`
-  - **Question:** `Both staged and unstaged changes exist. Which set should the commit message describe?`
-  - **Options:**
-    1. `Staged only` — commit message describes only the staged changes (ready to commit)
-    2. `Both staged and unstaged` — commit message describes the full working-tree state
-
-  Set the effective diff(s) to the chosen scope before proceeding.
+- **Neither printed output.** The tree has no changes. Say so and write no file.
+- **One printed output.** Run the matching full diff (`git diff` for unstaged, `git diff --cached` for staged) and use it as the single source of truth.
+- **Both printed output.** Use `AskUserQuestion`: header `Diff scope`, question `Both staged and unstaged changes exist. Which set should the commit message describe?`, options `Staged only` and `Both staged and unstaged`. Run only the chosen full diff and use it as the single source of truth.
 
 **Gate** (a hard checkpoint — must be satisfied, not a suggestion): **exclude already-committed topics.** Use the effective diff output as the single source of truth for what changed. If a change, fix, or decision was discussed in the conversation but does NOT appear in the effective diff, it is not part of this change set. Exclude it from this message. The message describes ONLY the changes visible in THIS diff.
 
@@ -163,13 +141,6 @@ This footer replaces the default `Co-Authored-By: Claude <noreply@anthropic.com>
 3. **Keep the working issue link in the PR description only.** `/finish-issue` adds the `Closes` link there. That is the single source of truth for issue linkage. Repeating it in commit messages is redundant noise.
 4. **Other issue/PR references are fine** when they add context (e.g., "fixes regression from `https://github.com/.../pull/42`"). Include them.
 
-### Output Anchors
-
-Subject: [type] summary, imperative mood, no period, under 72 characters.
-Body length: 1 line (trivial), 1-2 lines (moderate), under 15 lines (substantial). The subject line does not count toward the body line budget.
-Format: plain text, no markdown. One continuous line per paragraph. Every message ends with a blank line followed by the skill footer as the very last line. This footer replaces the default `Co-Authored-By` — do not add both. Fill `<VERSION>` in the footer from `skill-version.sh commit-msg`.
-Tone: professional, specific, why-focused.
-
 Formatting: see `/prose-style` for hard-wrap and GitHub-reference rules.
 
 ## Process
@@ -177,7 +148,7 @@ Formatting: see `/prose-style` for hard-wrap and GitHub-reference rules.
 1. Capture the actual change set (see "Capture the Actual Change Set" above)
 2. Assess the change complexity (trivial, moderate, or substantial)
 3. Write the file using the matching tier format
-4. **Self-check for diff-relevance (Gate).** If a change, fix, or decision was discussed in the conversation but does NOT appear in the effective diff, it is not part of this change set. Remove it from this message. The message describes ONLY the changes visible in THIS diff.
+4. **Self-check against the Gate.** Confirm every item in the message appears in the effective diff, and remove any that does not (see the Gate under Capture the Actual Change Set).
 5. **Run the prose checker.** Run `check-prose.sh` on the file you just wrote and fix every line it names. See `/prose-style` Rule 1.
    Also verify the complete skill footer contract: the footer is the very last line of the file, is separated from the preceding content by exactly one blank line, contains no `Co-Authored-By` trailer anywhere in the file, and the version matches what `skill-version.sh commit-msg` printed.
 6. Print the absolute filepath in terminal

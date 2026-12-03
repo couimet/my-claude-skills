@@ -10,6 +10,21 @@ Entries are organized using [Keep a Changelog](https://keepachangelog.com/) cate
 
 Contributors are encouraged to add a changelog entry with their PR, but it's not required. CI will nudge you with a non-blocking reminder if CHANGELOG.md wasn't modified.
 
+## 2026.12.02
+
+### Changed
+
+- `/g2q` resolves each wave-file path itself instead of loading `/question` for `--format-only`, which removes a skill load from every grill ([issues/297](https://github.com/couimet/my-claude-skills/issues/297))
+- `/commit-msg` reads `git diff --stat` and `git diff --cached --stat` first and reads one full diff at most. It writes no file when the tree has no changes ([issues/297](https://github.com/couimet/my-claude-skills/issues/297))
+- `/finish-issue` reads the log, the stat, the plan, and the breadcrumbs first and reads a targeted diff only for a file those sources do not explain. It uses one report template for both branch modes ([issues/297](https://github.com/couimet/my-claude-skills/issues/297))
+- `/answers-ready` loads its finalize procedure from `finalize-stub.md` only when a stub is pending, so the common path reads less ([issues/297](https://github.com/couimet/my-claude-skills/issues/297))
+- `/concise-output` and its `/asd-ste100` wiring are removed, because the Simplified Technical English rule now lives in the global configuration. `/prose-style` keeps one rule: keep every fact, every hedge, every code block, and every URL when you tighten the prose ([issues/297](https://github.com/couimet/my-claude-skills/issues/297))
+- The descriptions of seven foundation skills are shorter and state only the trigger, which lowers the cost every session pays ([issues/297](https://github.com/couimet/my-claude-skills/issues/297))
+- `/file-placement` no longer routes permanent documentation to `docs/`. It routes a skill's working files only, so a skill never picks a documentation folder for another project ([issues/297](https://github.com/couimet/my-claude-skills/issues/297))
+- `check-prose.sh` adds three codes: P006 for a filler or marketing phrase, P007 for an em dash, and P008 for a mid-stream self-correction phrase. The writing skills no longer point at `/pre-write`, which stays an auto-consulted foundation skill ([issues/297](https://github.com/couimet/my-claude-skills/issues/297))
+- `/tackle-pr-comment` gains a `tackle-pr-comment-hook` point, so a project can add its own analysis rules. The repository rule about new CHANGELOG entries moves out of the portable skill ([issues/297](https://github.com/couimet/my-claude-skills/issues/297))
+- The `/question-format` rationale moves to ADR 007, and the skill keeps every rule ([issues/297](https://github.com/couimet/my-claude-skills/issues/297))
+
 ## 2026.11.18
 
 ### Added

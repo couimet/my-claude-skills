@@ -83,6 +83,8 @@ Before creating the scratchpad, assess if the feedback is clear enough to act on
 
 ## Step 5: Create Implementation Working Document
 
+**Check for project-local hooks.** If the project has a `/tackle-pr-comment-hook` skill (a foundation skill in the project's `.claude/skills/` directory), read it and incorporate whatever it specifies into the working document. If no such skill exists, continue with the vanilla plan. See `/skill-hooks` for the full extension mechanism.
+
 Before drafting, restate the rules that apply to this document: hard-wrap and reference rules from `/prose-style`, and the Output Anchors block below. Then re-read the comment thread, the linked code, and any files explored in Step 3. Decide ACCEPT or IGNORE on each feedback item with the actual code in mind. The analysis is the highest-leverage artifact this skill produces.
 
 **Grill before writing anything.** Work the analysis and action plan out in-session and run `/g2q` on it as a topic, focused on the ACCEPT/IGNORE decisions and the action-plan step ordering. Do not write a draft file first: it costs output tokens and buys nothing on the common path, where grilling raises no questions and the working document is written seconds later. It grills the draft for genuinely open ambiguities (applying the trigger predicate at the top of `/g2q`, the single source of trigger truth), creates a questions file via `/question` when it finds any, and reports whether any were raised and, when raised, whether the run is paused or complete. The report gates how the working document is created in 5a/5b:
@@ -103,8 +105,6 @@ Where:
 - `{COMMENT_ID}` is the numeric ID from the URL (e.g., `3647271799`, `2680237139`, `987654`)
 
 **Naming convention:** use letters (A, B, C) for feedback items in text headings. When the opt-in path applies, use `S001`, `S002` IDs for implementation steps in the JSON block. This avoids confusion when referencing "Feedback B" vs "S002".
-
-**No new CHANGELOG entries.** The working document must never include a step that adds a new CHANGELOG entry. The current branch's existing entry for the in-flight PR may be amended to stay accurate, but no new heading or entry is created — even if the branch has no entry at all. Never draft an "Add CHANGELOG entry" step.
 
 ### 5a. Default path: `/note`
 
@@ -203,7 +203,7 @@ Wait for the user:
 
 ## Step 7: Finalize the Plan After Answers
 
-Only reached when Step 5's grilling gate raised questions and the working document is a pending stub. `/answers-ready` owns this procedure: follow its Step 4.
+Only reached when Step 5's grilling gate raised questions and the working document is a pending stub. `/answers-ready` owns this procedure: follow `~/.claude/skills/answers-ready/finalize-stub.md`.
 
 This skill's specifics: the document is the analysis and action plan, the answers resolve each ACCEPT/IGNORE decision and the step ordering, the re-grill topic is the stub's outline plus every answer collected so far, and no pointer needs updating because PR-comment working documents are auxiliary. Report the finalized working-document path and STOP, matching the no-questions-raised output in Step 6.
 
@@ -256,7 +256,6 @@ Before finishing initial analysis (Step 6):
 - [ ] Active-plan pointer was NOT overwritten (PR-comment scratchpads are auxiliary)
 - [ ] Plan has specific file/function names
 - [ ] Each step is actionable and concrete
-- [ ] Action plan includes NO new CHANGELOG entry (existing branch entry may be amended only)
 - [ ] Grilling ran before any file was written (Step 5) and gated the working document on the answers
 - [ ] When grilling raised questions, the working document is a pending stub with the awaiting-answers banner and the full analysis and action plan is deferred
 - [ ] User was informed if clarification from reviewer is needed

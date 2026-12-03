@@ -59,7 +59,12 @@ _wave() {
 # less than the copies its callers used to carry. Keep the ceiling in sight:
 # a rule that belongs to a caller does not belong here.
 @test "answers-ready: stays small, since a SKILL.md costs context on every invoke" {
-  [ "$(wc -c < "$SKILL")" -lt 5600 ]
+  [ "$(wc -c < "$SKILL")" -lt 4563 ]
+}
+
+@test "answers-ready: the finalize procedure lives in finalize-stub.md" {
+  grep -q "Check the extractor's output before anything else" "$PROJECT_ROOT/skills/answers-ready/finalize-stub.md"
+  grep -q "finalize-stub.md" "$SKILL"
 }
 
 # =============================================================

@@ -23,22 +23,22 @@
 # Both carry a format or a set of script contracts that cannot compress
 # without losing the thing a caller reads them for. question-format holds a
 # worked template of about 1,150 bytes on its own.
-question-format 6210
-issue-context-internals 11153
+question-format 5496
+issue-context-internals 10934
 issue-draft-reader 6583
 
 # --- prose-style: five rules plus three reference tables --------------------
 # Shrinks when the tables move to an ADR and the skill keeps the rules only.
-prose-style 5478
+prose-style 4803
 
 # --- Composite skills still above the 12,000 composite cap ------------------
 # Each orchestrates five or more skills. start-issue and tackle-pr-comment are
 # the two largest in the collection and the obvious next targets.
-start-issue 18149
+start-issue 18136
 # tackle-pr-comment grew by one allowed-tools entry for issue 321: it calls
 # /commit-msg, so it must allow commit-scope.sh too (transitive rule).
-tackle-pr-comment 16768
-finish-issue 17276
+tackle-pr-comment 16725
+finish-issue 16173
 release-article 15819
 
 # --- Ordinary skills above 8,000 -------------------------------------------
@@ -47,7 +47,7 @@ changelog 11419
 cleanup-issue 9360
 # commit-msg grew with the scope flags of issue 321 (--path, --patch), whose
 # stop rule and scope record a caller must know.
-commit-msg 9882
+commit-msg 8504
 create-github-issue 9530
 create-jira-issue 15021
 fork-side-item 8029

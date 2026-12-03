@@ -2,7 +2,7 @@
 name: file-placement
 version: 2026.11.18@1d06bc6
 user-invocable: false
-description: Determines where to place files based on their purpose. Auto-consulted when Claude needs to create a new file and is deciding between .claude-work/ subdirectories or docs/.
+description: Where a skill's new working file goes, a .claude-work/ subdirectory per file type. Auto-consulted when deciding a new file's location.
 ---
 
 # File Placement
@@ -18,7 +18,6 @@ When creating a new file, use this decision tree to determine the correct locati
 | Is it a quick note, finding, or result?                       | `.claude-work/notes/`                    | `/note`       |
 | Is it a temporary working document with formal step tracking? | `.claude-work/scratchpads/`              | `/scratchpad` |
 | Is it a note during issue work?                               | `.claude-work/issues/<ID>/breadcrumb.md` | `/breadcrumb` |
-| Is it permanent documentation?                                | `docs/` or package README                | N/A           |
 
 ## How to Use
 
@@ -38,3 +37,4 @@ Each skill owns its own file format. Consult the referenced skill for specifics.
 - Test files → co-located `__tests__/` directory
 - Configuration → project root or config directory
 - Dependencies → managed by package manager
+- Permanent documentation → the project's documentation convention, and only when the user asks for a document

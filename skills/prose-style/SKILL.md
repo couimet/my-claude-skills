@@ -2,7 +2,7 @@
 name: prose-style
 version: 2026.11.18@1d06bc6
 user-invocable: false
-description: 'Prose, reference, and conciseness rules for any skill that writes to a file: the hard-wrap rule, code-reference syntax, GitHub-reference syntax, and the /concise-output pass. Auto-consulted when a skill produces file content.'
+description: 'Prose and reference rules for any skill that writes to a file: the hard-wrap rule, code-reference syntax, and GitHub-reference syntax. Auto-consulted when a skill produces file content.'
 allowed-tools: Bash(gh repo view *), Bash(*/skills/prose-style/check-prose.sh *)
 ---
 
@@ -28,11 +28,9 @@ Before reporting a file path back to the user, run the checker on the file you j
 ~/.claude/skills/prose-style/check-prose.sh "<absolute path to the file>"
 ```
 
-It prints one line per finding and nothing when the file is clean, so it costs a few tokens where re-reading the file costs the whole file. Fix every line it names, then run it again. It covers the mechanical rules: hard wraps (P001), backtick-wrapped code references (P002), plain-text line references (P003), short-form GitHub references (P004), and relative `.claude-work/` paths (P005).
+It prints one line per finding and nothing when the file is clean, so it costs a few tokens where re-reading the file costs the whole file. Fix every line it names, then run it again. It covers the mechanical rules: hard wraps (P001), backtick-wrapped code references (P002), plain-text line references (P003), short-form GitHub references (P004), relative `.claude-work/` paths (P005), filler phrases (P006), em dashes (P007), and mid-stream self-correction phrases (P008).
 
-One thing the checker cannot judge, so you still do it once: skim for AI-writing tells, meaning em dashes, filler phrases (in order to, due to the fact that), vague attributions, and generic positive conclusions. Rewrite any you find.
-
-Then apply the `/concise-output` pass from Rule 5.
+One judgment pass remains, because the checker cannot see everything: skim for vague attributions and generic positive conclusions, and rewrite any you find. When you tighten the prose, keep every fact, every hedge, every code block, and every URL.
 
 ## Rule 2: Code references (in file content)
 
@@ -73,12 +71,6 @@ Then append `/issues/{number}` or `/pull/{number}`.
 When reporting a generated file path to the user (e.g., "Created: ...", "File: ...", "Breadcrumb dropped in ..."), always use the full absolute path. Absolute paths are clickable in terminal and IDE (CMD+CLICK). Relative paths (`.claude-work/...`) are not — they break when the current working directory differs from the project root, as happens in git worktrees where `.claude-work/` is at the main checkout root.
 
 This applies to every skill that prints a file path: notes, scratchpads, questions, commit messages, PR descriptions, breadcrumbs.
-
-## Rule 5: Apply /concise-output in STE-flavored mode
-
-Run `/concise-output` on the file's prose content in STE-flavored mode: enforce its structural rules (active voice, ≤25-word sentences, no semicolons, one topic per paragraph, lists for sequences) and treat its lexical rules as advisory. `/concise-output` invokes `/asd-ste100` when available and applies its condensed fallback rules when it is not. STE-flavored fits prose deliverables — PR descriptions, changelogs, READMEs, explanatory prose. Reserve the strict mode for error messages, inter-agent instructions, and status text.
-
-Run `check-prose.sh` once more after the pass, since a rewrite can reintroduce a wrap.
 
 ## What this replaces
 
