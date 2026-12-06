@@ -70,7 +70,7 @@ Read the result by what printed output:
 
 - **Neither printed output.** The tree has no changes. Say so and write no file.
 - **One printed output.** Run the matching full diff (`git diff` for unstaged, `git diff --cached` for staged) and use it as the single source of truth.
-- **Both printed output.** Use `AskUserQuestion`: header `Diff scope`, question `Both staged and unstaged changes exist. Which set should the commit message describe?`, options `Staged only` and `Both staged and unstaged`. Run only the chosen full diff and use it as the single source of truth.
+- **Both printed output.** Use `AskUserQuestion`: header `Diff scope`, question `Both staged and unstaged changes exist. Which set should the commit message describe?`, options `Staged only` (`git diff --cached`) and `Both staged and unstaged` (`git diff HEAD`). Run only the chosen full diff.
 
 **Gate** (a hard checkpoint — must be satisfied, not a suggestion): **exclude already-committed topics.** Use the effective diff output as the single source of truth for what changed. If a change, fix, or decision was discussed in the conversation but does NOT appear in the effective diff, it is not part of this change set. Exclude it from this message. The message describes ONLY the changes visible in THIS diff.
 

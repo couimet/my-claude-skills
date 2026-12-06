@@ -24,6 +24,7 @@
 #   P004  short-form GitHub reference (#NNN, PR #NNN, issue #NNN)
 #   P005  relative .claude-work/ path
 #   P006  filler or marketing phrase ("in order to", "seamless", "robust")
+#         URL tokens are stripped first, because a URL path can hold one
 #   P007  em dash
 #   P008  mid-stream self-correction phrase ("oh wait", "I now realize", "hmm")
 #
@@ -195,7 +196,10 @@ while IFS= read -r line || [ -n "$line" ]; do
   fi
 
   # --- P006: filler or marketing phrase -----------------------------------
-  if printf '%s' "$line" | grep -qiE '\b(in order to|due to the fact that|seamless|robust)\b'; then
+  # A URL path can hold a flagged word, and the writer must keep every URL.
+  # Strip URL tokens before the test, so only prose reaches it.
+  phrase_text=$(printf '%s' "$line" | sed -E 's#https?://[^[:space:]]*##g')
+  if printf '%s' "$phrase_text" | grep -qiE '\b(in order to|due to the fact that|seamless|robust)\b'; then
     report "$lineno" "P006" "filler or marketing phrase; use a plain word"
   fi
 

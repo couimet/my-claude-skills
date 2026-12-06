@@ -37,8 +37,8 @@ FINISH="$PROJECT_ROOT/skills/finish-issue/SKILL.md"
 # =============================================================
 
 @test "finish-issue: reads the stat before any full diff" {
-  grep -q 'git diff --stat <base-branch>\.\.HEAD' "$FINISH"
-  grep -q 'git diff <base-branch>\.\.HEAD -- <path>' "$FINISH"
+  grep -q 'git diff --stat "<base-branch>\.\.HEAD"' "$FINISH"
+  grep -q 'git diff "<base-branch>\.\.HEAD" -- "<path>"' "$FINISH"
 }
 
 @test "finish-issue: one report template covers both modes" {

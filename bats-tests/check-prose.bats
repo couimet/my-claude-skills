@@ -99,6 +99,20 @@ teardown() {
   [[ "$output" == *"P006"* ]] || false
 }
 
+@test "check-prose: P006 ignores a flagged word inside a URL" {
+  printf '# Title\n\nSee https://example.com/robust for the details.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "check-prose: P006 still flags a phrase outside a URL on the same line" {
+  printf '# Title\n\nSee https://example.com/docs for a robust fix.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"P006"* ]] || false
+}
+
 @test "check-prose: P007 flags an em dash" {
   printf '# Title\n\nThe fix works — and it is small.\n' > "$FILE"
   run "$SCRIPT" "$FILE"

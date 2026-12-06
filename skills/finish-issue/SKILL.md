@@ -147,8 +147,8 @@ Check if documentation updates are needed. Common touchpoints:
 
 Collect information from:
 
-- Commit history: read `Base branch:` from the resolved plan (recorded by `/start-issue` or `/start-side-quest`). Fall back to `origin/main` if absent. Run: `git log --oneline <base-branch>..HEAD`
-- **Actual change set**: run `git diff --stat <base-branch>..HEAD`. This is the single source of truth for what actually changed on the branch. Read a targeted `git diff <base-branch>..HEAD -- <path>` only for files whose purpose the log, the resolved plan, breadcrumbs, and the stat do not explain. If a file or change doesn't appear in the diff, don't mention it in the PR description
+- Commit history: read `Base branch:` from the resolved plan (recorded by `/start-issue` or `/start-side-quest`). Fall back to `origin/main` if absent. Run: `git log --oneline "<base-branch>..HEAD"`
+- **Actual change set**: run `git diff --stat "<base-branch>..HEAD"`. This is the branch file inventory. Read a targeted `git diff "<base-branch>..HEAD" -- "<path>"` when the log, the plan, breadcrumbs, and the stat do not explain a file's purpose or show a behavioral claim the PR description will make.
 - **Resolved plan** (from Step 1b): read to extract the goal and rationale. This is the primary reference
 - Breadcrumbs (if exists): incorporate highlights into the PR description. Use the paths below based on mode
 - Auxiliary working documents: PR-comment responses, interim analysis notes. Globbed separately so multi-round PR feedback isn't lost. Use the paths below based on mode
@@ -233,7 +233,7 @@ Fill `<VERSION>` from:
 
 This footer replaces the default `🤖 Generated with [Claude Code](https://claude.com/claude-code)` line. Do not add both. The skill footer is the sole attribution.
 
-**Diff-filtering rule:** The `## Changes` section must be derivable from the `git diff --stat` output captured in Step 4. Use one bullet per logical grouping in the diff, not one bullet per conversation turn. Drop any mention of files, edits, or approaches that don't appear in the final diff. The `## Summary` must describe what shipped, not what was considered.
+**Diff-filtering rule:** The Step 4 stat output is the file inventory for `## Changes`, not evidence for a behavioral claim. When the log, the plan, the breadcrumbs, and the stat do not show a claim's change, read that file's patch. Drop any claim the final patch does not support, and any file, edit, or approach absent from the final diff. Use one bullet per logical grouping, not per turn. The `## Summary` describes what shipped, not what was considered.
 
 Formatting: see `/prose-style` for hard-wrap, code-reference, and GitHub-reference rules.
 
