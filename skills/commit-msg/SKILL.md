@@ -8,19 +8,19 @@ allowed-tools: Read, Write, AskUserQuestion, Bash(git diff *), Bash(*/skills/com
 
 # Commit Message
 
-Create a commit message file in `.claude-work/`. You write the message. The user reviews and runs `git commit` themselves.
+Create a commit message file in `.claude-work/`. You write the message. The user commits.
 
 **Input:** $ARGUMENTS (optional scope flags, then a short description for the filename)
 
 ## Output format rule (read before writing anything)
 
-**Every paragraph in the body is ONE continuous line.** No line breaks at 72, 80, or any fixed column. Use line breaks only for structural separation: between paragraphs, before/after the Benefits list, around code blocks. This overrides your default instinct to wrap long prose. See `/prose-style` for the full rationale.
+**Every paragraph in the body is ONE continuous line.** No line breaks at 72, 80, or any fixed column. Use line breaks only for structural separation: between paragraphs, around lists and code blocks. This overrides your default instinct to wrap. See `/prose-style`.
 
 ## Core Principle
 
 Focus on **WHY**, not **WHAT**. The git diff already shows what changed. The commit message explains the motivation, the problem being solved, and the benefits. Message depth should scale with the cognitive load of the change. Not every commit needs a body or Benefits section.
 
-Always create a new file. Never edit an existing commit-msg file. `target-path.sh` already guarantees a unique filename. Old files stay on disk as historical artifacts. Two invocations without an intermediate commit simply produce two files — the user picks whichever they want at commit time.
+Always create a new file. Never edit an existing one. `target-path.sh` guarantees a unique filename, so old files stay on disk as history. Two invocations with no commit between them produce two files, and the user picks one.
 
 ## Step 0: Check the Scope (scope flags only)
 
@@ -70,7 +70,7 @@ Read the result by what printed output:
 
 - **Neither printed output.** The tree has no changes. Say so and write no file.
 - **One printed output.** Run the matching full diff (`git diff` for unstaged, `git diff --cached` for staged) and use it as the single source of truth.
-- **Both printed output.** Use `AskUserQuestion`: header `Diff scope`, question `Both staged and unstaged changes exist. Which set should the commit message describe?`, options `Staged only` (`git diff --cached`) and `Both staged and unstaged` (`git diff HEAD`). Run only the chosen full diff.
+- **Both printed output.** Use `AskUserQuestion`: header `Diff scope`, question `Both staged and unstaged changes exist. Which set should the commit message describe?`, options `Staged only` (`git diff --cached`) and `Both staged and unstaged` (`git diff HEAD`). Run only the chosen full diff. When HEAD does not exist yet, run `git diff` and `git diff --cached` together in place of `git diff HEAD`. When the chosen diff is empty, say so and write no file.
 
 **Gate** (a hard checkpoint — must be satisfied, not a suggestion): **exclude already-committed topics.** Use the effective diff output as the single source of truth for what changed. If a change, fix, or decision was discussed in the conversation but does NOT appear in the effective diff, it is not part of this change set. Exclude it from this message. The message describes ONLY the changes visible in THIS diff.
 

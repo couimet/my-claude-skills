@@ -106,6 +106,13 @@ teardown() {
   [ -z "$output" ]
 }
 
+@test "check-prose: P006 flags a flagged word in link text beside a URL" {
+  printf '# Title\n\nSee <a href="https://example.com/docs">robust</a>.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"P006"* ]] || false
+}
+
 @test "check-prose: P006 still flags a phrase outside a URL on the same line" {
   printf '# Title\n\nSee https://example.com/docs for a robust fix.\n' > "$FILE"
   run "$SCRIPT" "$FILE"

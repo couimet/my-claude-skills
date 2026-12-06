@@ -15,7 +15,7 @@ Contributors are encouraged to add a changelog entry with their PR, but it's not
 ### Changed
 
 - `/g2q` resolves each wave-file path itself instead of loading `/question` for `--format-only`, which removes a skill load from every grill ([issues/297](https://github.com/couimet/my-claude-skills/issues/297))
-- `/commit-msg` reads `git diff --stat` and `git diff --cached --stat` first and reads one full diff at most. It writes no file when the tree has no changes ([issues/297](https://github.com/couimet/my-claude-skills/issues/297))
+- `/commit-msg` reads `git diff --stat` and `git diff --cached --stat` first and reads one full diff at most. It writes no file when the tree has no changes or when the chosen diff is empty, and it reads a combined diff on a branch that has no HEAD commit yet ([issues/297](https://github.com/couimet/my-claude-skills/issues/297))
 - `/finish-issue` reads the log, the stat, the plan, and the breadcrumbs first. It reads a targeted diff only for a file those sources do not explain or for a behavioral claim they do not show. It uses one report template for both branch modes ([issues/297](https://github.com/couimet/my-claude-skills/issues/297))
 - `/answers-ready` loads its finalize procedure from `finalize-stub.md` only when a stub is pending, so the common path reads less ([issues/297](https://github.com/couimet/my-claude-skills/issues/297))
 - `/concise-output` and its `/asd-ste100` wiring are removed, because the Simplified Technical English rule now lives in the global configuration. `/prose-style` keeps one rule: keep every fact, every hedge, every code block, and every URL when you tighten the prose ([issues/297](https://github.com/couimet/my-claude-skills/issues/297))

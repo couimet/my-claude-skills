@@ -780,13 +780,13 @@ CLEARED_SESSION="bce0aa3b-a75a-4de0-910d-030528a0ec15"
   # cannot exit 1. A jq that fails only for the join of folder-sessions.sh,
   # the one call with --argjson all, gives an exit code that is not 0 or 2.
   local real_jq
-  real_jq="$(command -v jq)"
+  real_jq="$(real_bin jq)"
   cat > "$BIN/jq" <<STUB
 #!/usr/bin/env bash
 case " \$* " in
   *" --argjson all "*) exit 5 ;;
 esac
-exec "$real_jq" "\$@"
+exec env PATH="\${PATH//$BIN:/}" "$real_jq" "\$@"
 STUB
   chmod +x "$BIN/jq"
   run_resume "$SELF_SESSION" my-topic

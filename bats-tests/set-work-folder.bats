@@ -544,7 +544,7 @@ CLEARED_ID="5f0c8a11-7d2e-4b3a-9c41-0e6f2b7d8a90"
   {
     printf '#!/usr/bin/env bash\n'
     printf 'for a in "$@"; do [ "$a" = "-n" ] && exit 1; done\n'
-    printf 'exec %s "$@"\n' "$(command -v jq)"
+    printf 'exec env PATH="${PATH//%s:/}" %s "$@"\n' "$stub" "$(real_bin jq)"
   } > "$stub/jq"
   chmod +x "$stub/jq"
   run --separate-stderr "${CLAUDE_ENV_RESET[@]}" PATH="$stub:$PATH" \

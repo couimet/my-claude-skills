@@ -197,8 +197,12 @@ while IFS= read -r line || [ -n "$line" ]; do
 
   # --- P006: filler or marketing phrase -----------------------------------
   # A URL path can hold a flagged word, and the writer must keep every URL.
-  # Strip URL tokens before the test, so only prose reaches it.
-  phrase_text=$(printf '%s' "$line" | sed -E 's#https?://[^[:space:]]*##g')
+  # Strip the URL destination only, so a flagged word inside a path stays
+  # hidden while a flagged word in adjacent link text still reaches the test.
+  # The match ends at the first character that closes an HTML attribute or a
+  # Markdown destination, so `href="https://example.com/docs">word</a>` keeps
+  # the word.
+  phrase_text=$(printf '%s' "$line" | sed -E 's#https?://[^[:space:]<>"'\''`)]*##g')
   if printf '%s' "$phrase_text" | grep -qiE '\b(in order to|due to the fact that|seamless|robust)\b'; then
     report "$lineno" "P006" "filler or marketing phrase; use a plain word"
   fi

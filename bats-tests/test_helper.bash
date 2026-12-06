@@ -62,6 +62,31 @@ _stub_failing() {
   printf '%s:%s' "$dir" "$PATH"
 }
 
+# real_bin <tool> — print the path of a real <tool>, not a version-manager
+# shim.
+#
+# A shim (mise, asdf) resolves <tool> through PATH. A test that puts its own
+# stub first on PATH then makes the shim run the stub again, and one exec
+# replaces the process image in place, so the two run each other forever: the
+# test hangs with no output and no failing assertion. The first match outside a
+# shims directory wins. When every match is a shim, the first one prints, and
+# the caller must keep the stub directory off PATH while that shim runs, which
+# the stub it writes does with exec env PATH.
+real_bin() {
+  local tool="$1" p first=""
+  while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    [ -n "$first" ] || first="$p"
+    case "$p" in
+      */shims/*) continue ;;
+    esac
+    printf '%s\n' "$p"
+    return 0
+  done < <(type -aP "$tool" 2>/dev/null)
+  [ -n "$first" ] || return 1
+  printf '%s\n' "$first"
+}
+
 # _require_enforced_permission_bits — skip the calling test when this process
 # can walk through mode bits.
 #
