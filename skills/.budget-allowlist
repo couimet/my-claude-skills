@@ -36,8 +36,9 @@ prose-style 4803
 # the two largest in the collection and the obvious next targets.
 start-issue 18136
 # tackle-pr-comment grew by one allowed-tools entry for issue 321: it calls
-# /commit-msg, so it must allow commit-scope.sh too (transitive rule).
-tackle-pr-comment 16725
+# /commit-msg, so it must allow commit-scope.sh too (transitive rule). It now
+# also allows git hash-object, because /commit-msg reads the empty-tree diff.
+tackle-pr-comment 16769
 finish-issue 16173
 release-article 15819
 
@@ -46,8 +47,10 @@ release-article 15819
 changelog 11419
 cleanup-issue 9360
 # commit-msg grew with the scope flags of issue 321 (--path, --patch), whose
-# stop rule and scope record a caller must know.
-commit-msg 8504
+# stop rule and scope record a caller must know. It grew again with the
+# empty-tree fallback of PR 327, which keeps an intermediate staged change out
+# of the message, and with the corrected self-check.
+commit-msg 8790
 create-github-issue 9530
 create-jira-issue 15021
 fork-side-item 8029

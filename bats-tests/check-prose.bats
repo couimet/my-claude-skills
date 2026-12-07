@@ -113,6 +113,20 @@ teardown() {
   [[ "$output" == *"P006"* ]] || false
 }
 
+@test "check-prose: P006 ignores a flagged word in a quoted URL with parentheses" {
+  printf '# Title\n\nSee <a href="https://example.com/a(b)/robust">docs</a>.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "check-prose: P006 ignores a flagged word in a quoted URL with an apostrophe" {
+  printf '# Title\n\nSee <a href="https://example.com/it'\''s-robust">docs</a>.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
 @test "check-prose: P006 still flags a phrase outside a URL on the same line" {
   printf '# Title\n\nSee https://example.com/docs for a robust fix.\n' > "$FILE"
   run "$SCRIPT" "$FILE"

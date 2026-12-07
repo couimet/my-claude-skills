@@ -3,7 +3,7 @@ name: commit-msg
 version: 2026.11.18@1d06bc6
 description: Create a commit message file in .claude-work/commit-msgs/. Every call creates a new file. Focuses on WHY not WHAT. The diff already shows what changed. User reviews and commits manually.
 argument-hint: '[--path <path>]... [--patch <file>]... <description>'
-allowed-tools: Read, Write, AskUserQuestion, Bash(git diff *), Bash(*/skills/commit-msg/commit-scope.sh *), Bash(*/skills/issue-context/target-path.sh *), Bash(*/skills/prose-style/check-prose.sh *), Bash(*/skills/issue-context/skill-version.sh *)
+allowed-tools: Read, Write, AskUserQuestion, Bash(git diff *), Bash(git hash-object *), Bash(*/skills/commit-msg/commit-scope.sh *), Bash(*/skills/issue-context/target-path.sh *), Bash(*/skills/prose-style/check-prose.sh *), Bash(*/skills/issue-context/skill-version.sh *)
 ---
 
 # Commit Message
@@ -70,7 +70,7 @@ Read the result by what printed output:
 
 - **Neither printed output.** The tree has no changes. Say so and write no file.
 - **One printed output.** Run the matching full diff (`git diff` for unstaged, `git diff --cached` for staged) and use it as the single source of truth.
-- **Both printed output.** Use `AskUserQuestion`: header `Diff scope`, question `Both staged and unstaged changes exist. Which set should the commit message describe?`, options `Staged only` (`git diff --cached`) and `Both staged and unstaged` (`git diff HEAD`). Run only the chosen full diff. When HEAD does not exist yet, run `git diff` and `git diff --cached` together in place of `git diff HEAD`. When the chosen diff is empty, say so and write no file.
+- **Both printed output.** Use `AskUserQuestion`: header `Diff scope`, question `Both staged and unstaged changes exist. Which set should the commit message describe?`, options `Staged only` (`git diff --cached`) and `Both staged and unstaged` (`git diff HEAD`). Run only the chosen full diff. When HEAD does not exist yet, run `git diff "$(git hash-object -t tree /dev/null)"` in place of `git diff HEAD`. It compares the working tree to an empty tree, so it shows the net change and not a staged edit that an unstaged edit replaces. When the chosen diff is empty, say so and write no file.
 
 **Gate** (a hard checkpoint — must be satisfied, not a suggestion): **exclude already-committed topics.** Use the effective diff output as the single source of truth for what changed. If a change, fix, or decision was discussed in the conversation but does NOT appear in the effective diff, it is not part of this change set. Exclude it from this message. The message describes ONLY the changes visible in THIS diff.
 
@@ -148,7 +148,7 @@ Formatting: see `/prose-style` for hard-wrap and GitHub-reference rules.
 1. Capture the actual change set (see "Capture the Actual Change Set" above)
 2. Assess the change complexity (trivial, moderate, or substantial)
 3. Write the file using the matching tier format
-4. **Self-check against the Gate.** Confirm every item in the message appears in the effective diff, and remove any that does not (see the Gate under Capture the Actual Change Set).
+4. **Self-check against the Gate.** Confirm each item in the message relates to a change in the effective diff, and remove any item that does not. Keep the motivation that names the production problem, because the diff shows the fix and not the problem (see the Gate under Capture the Actual Change Set).
 5. **Run the prose checker.** Run `check-prose.sh` on the file you just wrote and fix every line it names. See `/prose-style` Rule 1.
    Also verify the complete skill footer contract: the footer is the very last line of the file, is separated from the preceding content by exactly one blank line, contains no `Co-Authored-By` trailer anywhere in the file, and the version matches what `skill-version.sh commit-msg` printed.
 6. Print the absolute filepath in terminal
