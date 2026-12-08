@@ -155,6 +155,29 @@ teardown() {
   [[ "$output" == *"P008"* ]] || false
 }
 
+# The writer must keep every URL unchanged, so a URL that holds a flagged
+# character is not a finding: the fix would break the URL.
+@test "check-prose: P007 ignores an em dash inside a URL" {
+  printf '# Title\n\nSee https://example.com/a—b for details.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "check-prose: P008 ignores a self-correction phrase inside a URL" {
+  printf '# Title\n\nSee https://example.com/hmm for details.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "check-prose: P007 still flags an em dash outside a URL on the same line" {
+  printf '# Title\n\nSee https://example.com/x for details. The fix works — and is small.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"P007"* ]] || false
+}
+
 # =============================================================
 # Exemptions. A checker that cried wolf on its own documentation would be
 # turned off, and these skills document the very forms it flags.

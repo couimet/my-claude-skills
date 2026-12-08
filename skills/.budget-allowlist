@@ -27,9 +27,11 @@ question-format 5496
 issue-context-internals 10934
 issue-draft-reader 6583
 
-# --- prose-style: five rules plus three reference tables --------------------
-# Shrinks when the tables move to an ADR and the skill keeps the rules only.
-prose-style 4803
+# --- prose-style: the rules, the tables, and the judgment pass -------------
+# Rule 1 names the shapes the checker skips, so a reader still checks list
+# items, table rows, and blockquotes for em dashes and filler phrases. The
+# number is the measured size plus the 20-byte headroom.
+prose-style 4882
 
 # --- Composite skills still above the 12,000 composite cap ------------------
 # Each orchestrates five or more skills. start-issue and tackle-pr-comment are

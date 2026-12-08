@@ -783,10 +783,11 @@ CLEARED_SESSION="bce0aa3b-a75a-4de0-910d-030528a0ec15"
   real_jq="$(real_bin jq)"
   cat > "$BIN/jq" <<STUB
 #!/usr/bin/env bash
+stub_dir="$BIN"
 case " \$* " in
   *" --argjson all "*) exit 5 ;;
 esac
-exec env PATH="\${PATH//$BIN:/}" "$real_jq" "\$@"
+exec env PATH="\${PATH//\$stub_dir:/}" "$real_jq" "\$@"
 STUB
   chmod +x "$BIN/jq"
   run_resume "$SELF_SESSION" my-topic

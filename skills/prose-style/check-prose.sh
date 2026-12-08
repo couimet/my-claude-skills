@@ -24,9 +24,10 @@
 #   P004  short-form GitHub reference (#NNN, PR #NNN, issue #NNN)
 #   P005  relative .claude-work/ path
 #   P006  filler or marketing phrase ("in order to", "seamless", "robust")
-#         URL tokens are stripped first, because a URL path can hold one
 #   P007  em dash
 #   P008  mid-stream self-correction phrase ("oh wait", "I now realize", "hmm")
+#         A URL token is stripped before P006, P007, and P008, because a URL
+#         path can hold any of the three and every URL must stay unchanged.
 #
 # Exit codes:
 #   0  — no findings
@@ -195,26 +196,26 @@ while IFS= read -r line || [ -n "$line" ]; do
     report "$lineno" "P005" "relative .claude-work/ path; report it absolute"
   fi
 
-  # --- P006: filler or marketing phrase -----------------------------------
-  # A URL path can hold a flagged word, and the writer must keep every URL.
-  # Remove a complete quoted destination first, so a parenthesis or an
-  # apostrophe inside it stays hidden. Then remove a bare or Markdown URL,
-  # which ends at the first space or at the character that closes the
-  # destination. Adjacent link text stays, so `href="…">word</a>` keeps the
-  # word.
-  phrase_text=$(printf '%s' "$line" | sed -E -e 's#"[[:space:]]*https?://[^"[:space:]]*"##g' -e "s#'[[:space:]]*https?://[^'[:space:]]*'##g")
-  phrase_text=$(printf '%s' "$phrase_text" | sed -E 's#https?://[^[:space:]<>"'\''`)]*##g')
-  if printf '%s' "$phrase_text" | grep -qiE '\b(in order to|due to the fact that|seamless|robust)\b'; then
+  # --- P006 to P008: filler, em dash, self-correction ----------------------
+  # A URL path can hold a flagged word, an em dash, or a phrase, and the
+  # writer must keep every URL. Remove a complete quoted destination first, so
+  # a parenthesis or an apostrophe inside it stays hidden. Then remove a bare
+  # or Markdown URL, which ends at the first space or at the character that
+  # closes the destination. Adjacent link text stays, so `href="…">word</a>`
+  # keeps the word.
+  prose_text=$(printf '%s' "$line" | sed -E -e 's#"[[:space:]]*https?://[^"[:space:]]*"##g' -e "s#'[[:space:]]*https?://[^'[:space:]]*'##g")
+  prose_text=$(printf '%s' "$prose_text" | sed -E 's#https?://[^[:space:]<>"'\''`)]*##g')
+  if printf '%s' "$prose_text" | grep -qiE '\b(in order to|due to the fact that|seamless|robust)\b'; then
     report "$lineno" "P006" "filler or marketing phrase; use a plain word"
   fi
 
   # --- P007: em dash ------------------------------------------------------
-  if printf '%s' "$line" | grep -q '—'; then
+  if printf '%s' "$prose_text" | grep -q '—'; then
     report "$lineno" "P007" "em dash; use a comma, a colon, or a period"
   fi
 
   # --- P008: mid-stream self-correction phrase ----------------------------
-  if printf '%s' "$line" | grep -qiE '\b(oh wait|I now realize|hmm)\b'; then
+  if printf '%s' "$prose_text" | grep -qiE '\b(oh wait|I now realize|hmm)\b'; then
     report "$lineno" "P008" "self-correction phrase; remove the in-progress wording"
   fi
 

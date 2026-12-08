@@ -30,7 +30,7 @@ Before reporting a file path back to the user, run the checker on the file you j
 
 It prints one line per finding and nothing when the file is clean, so it costs a few tokens where re-reading the file costs the whole file. Fix every line it names, then run it again. It covers the mechanical rules: hard wraps (P001), backtick-wrapped code references (P002), plain-text line references (P003), short-form GitHub references (P004), relative `.claude-work/` paths (P005), filler phrases (P006), em dashes (P007), and mid-stream self-correction phrases (P008).
 
-One judgment pass remains, because the checker cannot see everything: skim for vague attributions and generic positive conclusions, and rewrite any you find. When you tighten the prose, keep every fact, every hedge, every code block, and every URL.
+One judgment pass remains, because the checker cannot see everything: skim for vague attributions and generic positive conclusions, and skim the prose it skips in list items, table rows, and blockquotes for em dashes and filler phrases. When you tighten the prose, keep every fact, every hedge, every code block, and every URL.
 
 ## Rule 2: Code references (in file content)
 
