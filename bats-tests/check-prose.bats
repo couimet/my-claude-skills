@@ -127,6 +127,13 @@ teardown() {
   [ -z "$output" ]
 }
 
+@test "check-prose: P006 flags a phrase after a quoted URL" {
+  printf '# Title\n\nThe note says "https://example.com/docs is robust".\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"P006"* ]] || false
+}
+
 @test "check-prose: P006 still flags a phrase outside a URL on the same line" {
   printf '# Title\n\nSee https://example.com/docs for a robust fix.\n' > "$FILE"
   run "$SCRIPT" "$FILE"

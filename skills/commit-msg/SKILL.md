@@ -140,6 +140,7 @@ This footer replaces the default `Co-Authored-By: Claude <noreply@anthropic.com>
 2. **Body length**: 1 line (trivial), 1-2 lines (moderate), under 15 lines (substantial). The subject line does not count toward the body line budget.
 3. **Keep the working issue link in the PR description only.** `/finish-issue` adds the `Closes` link there. That is the single source of truth for issue linkage. Repeating it in commit messages is redundant noise.
 4. **Other issue/PR references are fine** when they add context (e.g., "fixes regression from `https://github.com/.../pull/42`"). Include them.
+5. **Plain text, no Markdown.** Write the message as plain text. Do not use bold, italics, headings, or bullet markers.
 
 Formatting: see `/prose-style` for hard-wrap and GitHub-reference rules.
 

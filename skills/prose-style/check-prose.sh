@@ -202,10 +202,8 @@ while IFS= read -r line || [ -n "$line" ]; do
   # which ends at the first space or at the character that closes the
   # destination. Adjacent link text stays, so `href="…">word</a>` keeps the
   # word.
-  phrase_text=$(printf '%s' "$line" | sed -E \
-    -e 's#"[[:space:]]*https?://[^"]*"##g' \
-    -e "s#'[[:space:]]*https?://[^']*'##g" \
-    -e 's#https?://[^[:space:]<>"'\''`)]*##g')
+  phrase_text=$(printf '%s' "$line" | sed -E -e 's#"[[:space:]]*https?://[^"[:space:]]*"##g' -e "s#'[[:space:]]*https?://[^'[:space:]]*'##g")
+  phrase_text=$(printf '%s' "$phrase_text" | sed -E 's#https?://[^[:space:]<>"'\''`)]*##g')
   if printf '%s' "$phrase_text" | grep -qiE '\b(in order to|due to the fact that|seamless|robust)\b'; then
     report "$lineno" "P006" "filler or marketing phrase; use a plain word"
   fi

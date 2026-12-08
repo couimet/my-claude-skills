@@ -39,7 +39,7 @@ start-issue 18136
 # /commit-msg, so it must allow commit-scope.sh too (transitive rule). It now
 # also allows git hash-object, because /commit-msg reads the empty-tree diff.
 tackle-pr-comment 16769
-finish-issue 16173
+finish-issue 16188
 release-article 15819
 
 # --- Ordinary skills above 8,000 -------------------------------------------
@@ -49,8 +49,9 @@ cleanup-issue 9360
 # commit-msg grew with the scope flags of issue 321 (--path, --patch), whose
 # stop rule and scope record a caller must know. It grew again with the
 # empty-tree fallback of PR 327, which keeps an intermediate staged change out
-# of the message, and with the corrected self-check.
-commit-msg 8790
+# of the message, and with the corrected self-check. The plain-text rule is
+# back, because the message reaches the commit history with no formatting.
+commit-msg 8910
 create-github-issue 9530
 create-jira-issue 15021
 fork-side-item 8029
