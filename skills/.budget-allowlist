@@ -38,7 +38,7 @@ start-issue 18136
 # tackle-pr-comment grew by one allowed-tools entry for issue 321: it calls
 # /commit-msg, so it must allow commit-scope.sh too (transitive rule). It now
 # also allows git hash-object, because /commit-msg reads the empty-tree diff.
-tackle-pr-comment 16769
+tackle-pr-comment 16741
 finish-issue 16188
 release-article 15819
 
@@ -49,9 +49,12 @@ cleanup-issue 9360
 # commit-msg grew with the scope flags of issue 321 (--path, --patch), whose
 # stop rule and scope record a caller must know. It grew again with the
 # empty-tree fallback of PR 327, which keeps an intermediate staged change out
-# of the message, and with the corrected self-check. The plain-text rule is
-# back, because the message reaches the commit history with no formatting.
-commit-msg 8910
+# of the message, and with the corrected self-check. The plain-text rule allows
+# the hyphen list marker that the Benefits list uses, and it still bans bold,
+# italics, and headings. The no-output branch names an untracked file and the
+# `--path` recovery, and the path resolves after the diff checks so a stopped
+# call reserves no file.
+commit-msg 9224
 create-github-issue 9530
 create-jira-issue 15021
 fork-side-item 8029

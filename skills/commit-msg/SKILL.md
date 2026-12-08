@@ -24,23 +24,13 @@ Always create a new file. Never edit an existing one. `target-path.sh` guarantee
 
 ## Step 0: Check the Scope (scope flags only)
 
-A scope is a set of whole paths (`--path`) and patch files (`--patch`) that holds one part of a dirty tree. Give each one relative to the repository root, or absolute. With no flag, skip this step. With flags, run the scope script before Step 1, with the flags in the order the caller gave them:
+A scope is a set of whole paths (`--path`) and patch files (`--patch`) that holds one part of a dirty tree. Give each one relative to the repository root, or absolute. With no flag, skip this step. With flags, run the scope script before you resolve the target path, with the flags in the order the caller gave them:
 
 ```bash
 ~/.claude/skills/commit-msg/commit-scope.sh --path "<path>" --patch "<file>"
 ```
 
 Its stdout is the effective diff. On an error (J001 to J005), give the user the stderr line and stop: write no file. Run it again with `--record` first in the arguments to get the scope record: one `# scope:` line for each flag.
-
-## Step 1: Resolve the Target Path
-
-Run the path helper, with the description only (no flags):
-
-```bash
-~/.claude/skills/issue-context/target-path.sh --type commit-msgs --description "<description>"
-```
-
-Use the stdout as the full absolute file path. The path is unique and its directory exists, so write the file directly to it. See `/issue-context` for the full contract.
 
 ## Complexity Assessment
 
@@ -68,11 +58,21 @@ git diff --cached --stat
 
 Read the result by what printed output:
 
-- **Neither printed output.** The tree has no changes. Say so and write no file.
+- **Neither printed output.** The tree has no staged or unstaged change. Say so and write no file. An untracked file prints in neither command, so also tell the user to stage it, or to pass `--path` to describe it.
 - **One printed output.** Run the matching full diff (`git diff` for unstaged, `git diff --cached` for staged) and use it as the single source of truth.
 - **Both printed output.** Use `AskUserQuestion`: header `Diff scope`, question `Both staged and unstaged changes exist. Which set should the commit message describe?`, options `Staged only` (`git diff --cached`) and `Both staged and unstaged` (`git diff HEAD`). Run only the chosen full diff. When HEAD does not exist yet, run `git diff "$(git hash-object -t tree /dev/null)"` in place of `git diff HEAD`. It compares the working tree to an empty tree, so it shows the net change and not a staged edit that an unstaged edit replaces. When the chosen diff is empty, say so and write no file.
 
 **Gate** (a hard checkpoint — must be satisfied, not a suggestion): **exclude already-committed topics.** Use the effective diff output as the single source of truth for what changed. If a change, fix, or decision was discussed in the conversation but does NOT appear in the effective diff, it is not part of this change set. Exclude it from this message. The message describes ONLY the changes visible in THIS diff.
+
+## Resolve the Target Path
+
+Resolve the path only after the effective diff holds a change. A clean tree, and a chosen diff with no output, stop before this section, so they leave no file. Run the path helper, with the description only (no flags):
+
+```bash
+~/.claude/skills/issue-context/target-path.sh --type commit-msgs --description "<description>"
+```
+
+Use the stdout as the full absolute file path. The path is unique and its directory exists, so write the file directly to it. See `/issue-context` for the full contract.
 
 ## File Format
 
@@ -140,7 +140,7 @@ This footer replaces the default `Co-Authored-By: Claude <noreply@anthropic.com>
 2. **Body length**: 1 line (trivial), 1-2 lines (moderate), under 15 lines (substantial). The subject line does not count toward the body line budget.
 3. **Keep the working issue link in the PR description only.** `/finish-issue` adds the `Closes` link there. That is the single source of truth for issue linkage. Repeating it in commit messages is redundant noise.
 4. **Other issue/PR references are fine** when they add context (e.g., "fixes regression from `https://github.com/.../pull/42`"). Include them.
-5. **Plain text, no Markdown.** Write the message as plain text. Do not use bold, italics, headings, or bullet markers.
+5. **Plain text, no Markdown formatting.** Do not use bold, italics, or headings. Use a hyphen and a space for each list item.
 
 Formatting: see `/prose-style` for hard-wrap and GitHub-reference rules.
 

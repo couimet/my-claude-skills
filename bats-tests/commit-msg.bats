@@ -23,8 +23,21 @@ FINISH="$PROJECT_ROOT/skills/finish-issue/SKILL.md"
   grep -q "Diff scope" "$SKILL"
 }
 
-@test "commit-msg: writes no file when the tree has no changes" {
-  grep -q "The tree has no changes. Say so and write no file" "$SKILL"
+@test "commit-msg: writes no file when no staged or unstaged change exists" {
+  grep -q "The tree has no staged or unstaged change. Say so and write no file" "$SKILL"
+}
+
+@test "commit-msg: names the untracked case and the --path recovery" {
+  grep -q "An untracked file prints in neither command" "$SKILL"
+  grep -qF -- "--path" "$SKILL"
+}
+
+@test "commit-msg: resolves the target path after the empty-diff checks" {
+  capture_line="$(grep -n "^## Capture the Actual Change Set$" "$SKILL" | cut -d: -f1)"
+  path_line="$(grep -n "^## Resolve the Target Path$" "$SKILL" | cut -d: -f1)"
+  [ -n "$capture_line" ]
+  [ -n "$path_line" ]
+  [ "$path_line" -gt "$capture_line" ]
 }
 
 @test "commit-msg: carries neither the resolved-diff block nor Output Anchors" {
