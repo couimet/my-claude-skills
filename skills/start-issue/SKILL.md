@@ -113,7 +113,7 @@ Where `<branch>` is the rendered template value (e.g., `issues/248`) and `<BASE_
   - Existing patterns to follow
   - Test files that will need updates
 - **Check integration points**: review the project's entry points, configuration, documentation, and discoverability conventions for anything the change might affect
-- **Check for project-local hooks**: if the project has a `/start-issue-hook` skill (foundation skill in the project's `.claude/skills/` directory), it is loaded as additional context automatically. Read it and incorporate whatever it specifies into the plan generated in Step 4. If no such skill exists, continue with the vanilla plan. See `/skill-hooks` for the full extension mechanism.
+- **Check for hooks**: if a `/start-issue-hook` skill exists in any skill directory (enterprise, personal, project, or plugin), it is loaded as additional context automatically. Read it and incorporate whatever it specifies into the plan generated in Step 4. If no such skill exists, continue with the vanilla plan. See `/skill-hooks` for the full extension mechanism.
 
 ## Step 4: Create Implementation Plan Working Document
 
@@ -121,7 +121,7 @@ Before drafting the plan, re-read the issue body, any parent issue, and the file
 
 **Grill before writing anything.** Work the plan out in-session and run `/g2q` on it as a topic, passing the plan you have reasoned out rather than a file. Do not write a draft file first. A draft costs output tokens to write and buys nothing on the common path, where grilling raises no questions and the real plan is written seconds later. `/g2q` grills for genuinely open ambiguities (applying the trigger predicate at its top, the single source of trigger truth), creates a questions file under the issue's `<folder>/questions/` directory (from Step 2) when it finds any, and reports whether any were raised and, when raised, whether the run is paused or complete. The report gates how the working document is created in 4a/4b:
 
-- If grilling raised questions, create the note/scratchpad only as a pending stub (see 4a/4b): it MUST start with the banner `Production of this plan awaits answers to the questions in <absolute questions file path>, which will affect the plan.`, followed by the plan outline, and MUST NOT contain the finalized plan. The stub is the only written record of the reasoning while the grill is open, so the outline must carry enough of it for a later session to resume. Write the active-plan pointer (4c) and base-branch marker (4d) to the stub, then continue to Step 5. A paused report (the newest wave file ends with questions held for a later wave) still counts as raised: create the stub exactly this way, since answers are pending, and Step 6 re-grills between answer waves before finalizing.
+- If grilling raised questions, create the note/scratchpad only as a pending stub (see 4a/4b): it MUST start with the banner `Production of this plan awaits answers to the questions in <absolute questions file path>, which will affect the plan.`, followed by the shape marker and the plan outline, and MUST NOT contain the finalized plan. The shape marker is `<!-- finalize: kind=note -->`, or `<!-- finalize: kind=scratchpad finish_issue_on_complete=true -->` on the opt-in path. The stub is the only written record of the reasoning while the grill is open, so the outline must carry enough of it for a later session to resume. Write the active-plan pointer (4c) and base-branch marker (4d) to the stub, then continue to Step 5. A paused report (the newest wave file ends with questions held for a later wave) still counts as raised: create the stub exactly this way, since answers are pending, and Step 6 re-grills between answer waves before finalizing.
 - If grilling raised nothing, create the full plan note/scratchpad per 4a/4b, then continue to Step 5. Exactly one file is written on this path.
 
 Choose the working-document type based on whether formal step tracking is requested:
@@ -131,7 +131,7 @@ Choose the working-document type based on whether formal step tracking is reques
 
 ### 4a. Default path: `/note`
 
-Use `/note` with description `start-issue-plan`. When the grilling gate raised questions, create the note only as a pending stub (banner + plan outline, no finalized plan). Otherwise the note MUST contain these sections (all prose, no JSON step block):
+Use `/note` with description `start-issue-plan`. When the grilling gate raised questions, create the note only as a pending stub (banner, shape marker, plan outline, no finalized plan). Otherwise the note MUST contain these sections (all prose, no JSON step block):
 
 ```markdown
 # Issue #NUMBER: Title
@@ -157,7 +157,7 @@ Numbered prose steps (no fenced JSON). Each step should be commit-sized, specifi
 
 ### 4b. Opt-in path: `/scratchpad`
 
-Use `/scratchpad` with description `start-issue-plan`. When the grilling gate raised questions, create the scratchpad only as a pending stub (banner + plan outline, no finalized plan and no JSON step block yet). Otherwise the scratchpad uses the same prose sections as 4a, except the `## Plan` section is replaced with `## Implementation Plan` containing a fenced JSON step block. See the `/scratchpad` Step Tracking section for the full schema. For `/start-issue` specifically: set `finish_issue_on_complete: true` at the top level, and always set each step's `status: "pending"` when planning. `/tackle-scratchpad-block` manages status transitions during execution.
+Use `/scratchpad` with description `start-issue-plan`. When the grilling gate raised questions, create the scratchpad only as a pending stub (banner, shape marker, plan outline, no finalized plan and no JSON step block yet). The outline lists the intended steps, so finalization assigns their fields. Otherwise the scratchpad uses the same prose sections as 4a, except the `## Plan` section is replaced with `## Implementation Plan` containing a fenced JSON step block. See the `/scratchpad` Step Tracking section for the full schema. For `/start-issue` specifically: set `finish_issue_on_complete: true` at the top level, and always set each step's `status: "pending"` when planning. `/tackle-scratchpad-block` manages status transitions during execution.
 
 ### 4c. Write the active-plan pointer
 
@@ -260,7 +260,7 @@ This skill is for planning only. After reporting status:
 
 Only reached when Step 4's grilling gate raised questions and the working document is a pending stub. `/answers-ready` owns this procedure: follow `~/.claude/skills/answers-ready/finalize-stub.md`.
 
-This skill's specifics: the document is the implementation plan, the answers resolve its ambiguities and any decision that became an assumption goes under `## Assumptions Made`, the re-grill topic is the stub's outline plus every answer collected so far, and the active-plan pointer (4c) already targets the file and stays valid. Report the finalized plan path and STOP, matching the no-questions-raised output in Step 5.
+This skill's specifics: the document is the implementation plan, the answers resolve its ambiguities and any decision that became an assumption goes under `## Assumptions Made`, the re-grill topic is the stub's outline plus every answer collected so far, and the active-plan pointer (4c) already targets the file and stays valid. On the opt-in path the finalized scratchpad keeps the fenced step block, every step at `status: "pending"`, and `finish_issue_on_complete: true`. Report the finalized plan path and STOP, matching the no-questions-raised output in Step 5.
 
 ## Quality Checklist
 
@@ -277,6 +277,6 @@ Before finishing, verify:
 - [ ] Assumptions are documented with reasoning
 - [ ] Questions (if any) would genuinely change the plan if answered differently
 - [ ] Grilling ran before any file was written (Step 4) and gated the working document on the answers
-- [ ] When grilling raised questions, the working document is a pending stub with the awaiting-answers banner and the full plan is deferred
+- [ ] When grilling raised questions, the working document is a pending stub with the awaiting-answers banner, the shape marker, and the full plan is deferred
 - [ ] Documentation and discoverability considered
 - [ ] Project status update attempted (Step 1b) — silent failure is OK, but the step must not be skipped

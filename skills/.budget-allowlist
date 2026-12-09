@@ -38,11 +38,16 @@ prose-style 4882
 # --- Composite skills still above the 12,000 composite cap ------------------
 # Each orchestrates five or more skills. start-issue and tackle-pr-comment are
 # the two largest in the collection and the obvious next targets.
-start-issue 18136
+# start-issue grew with the shape marker of PR 327. A pending stub names the
+# document shape that /answers-ready writes, so a --scratchpad plan keeps its
+# step block, its pending statuses, and finish_issue_on_complete. The value
+# stays literal here, because this skill writes the line.
+start-issue 18545
 # tackle-pr-comment grew by one allowed-tools entry for issue 321: it calls
 # /commit-msg, so it must allow commit-scope.sh too (transitive rule). It now
 # also allows git hash-object, because /commit-msg reads the empty-tree diff.
-tackle-pr-comment 16741
+# It grew again with the same shape marker, for its scratchpad path.
+tackle-pr-comment 17118
 finish-issue 16188
 release-article 15819
 

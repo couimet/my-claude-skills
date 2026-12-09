@@ -56,7 +56,7 @@ Examples:
 - `side-quest/fix-result-type-usage`
 - `side-quest/cleanup-test-mocks`
 
-**Check for project-local hooks**: if the project has a `/start-side-quest-hook` skill (foundation skill in the project's `.claude/skills/` directory), it is loaded as additional context automatically. Read it and incorporate whatever it specifies into the plan generated in Step 3. If no such skill exists, continue with the vanilla plan. See `/skill-hooks` for the full extension mechanism.
+**Check for hooks**: if a `/start-side-quest-hook` skill exists in any skill directory (enterprise, personal, project, or plugin), it is loaded as additional context automatically. Read it and incorporate whatever it specifies into the plan generated in Step 3. If no such skill exists, continue with the vanilla plan. See `/skill-hooks` for the full extension mechanism.
 
 ## Step 3: Create Implementation Working Document
 
