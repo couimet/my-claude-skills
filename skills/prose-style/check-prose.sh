@@ -28,6 +28,8 @@
 #   P008  mid-stream self-correction phrase ("oh wait", "I now realize", "hmm")
 #         A URL token is stripped before P006, P007, and P008, because a URL
 #         path can hold any of the three and every URL must stay unchanged.
+#         An inline code span is stripped too, because a command is not prose
+#         and its text must stay as the writer typed it.
 #
 # Exit codes:
 #   0  — no findings
@@ -141,14 +143,16 @@ while IFS= read -r line || [ -n "$line" ]; do
   [ -n "$fence" ] && continue
 
   # Structural lines are never prose: headings, table rows, list items,
-  # blockquotes, thematic breaks, and the answer-region delimiters
-  # /question-format defines. A list marker carries its trailing space, so a
-  # bold label such as **Related:** stays prose and is still checked, which is
-  # the form P004 misses most. A bare --- stays excluded: a front-matter
-  # delimiter and a thematic break end no sentence, and reading either as prose
-  # reports the line below it as a wrap.
+  # blockquotes, thematic breaks, machine comment lines, and the answer-region
+  # delimiters /question-format defines. A list marker carries its trailing
+  # space, so a bold label such as **Related:** stays prose and is still
+  # checked, which is the form P004 misses most. A bare --- stays excluded: a
+  # front-matter delimiter and a thematic break end no sentence, and reading
+  # either as prose reports the line below it as a wrap. A comment line is
+  # machine data: /question-format puts the grill identity in one, and its text
+  # is a filename the writer cannot change.
   case "$line" in
-    '#'* | '|'* | '- '* | '* '* | '---'* | '>'* | '</A'* | [0-9]'.'* | '    '*)
+    '#'* | '|'* | '- '* | '* '* | '---'* | '>'* | '</A'* | '<!--'* | [0-9]'.'* | '    '*)
       prev_text=""
       continue
       ;;
@@ -203,8 +207,15 @@ while IFS= read -r line || [ -n "$line" ]; do
   # or Markdown URL, which ends at the first space or at the character that
   # closes the destination. Adjacent link text stays, so `href="…">word</a>`
   # keeps the word.
+  #
+  # An inline code span goes next. A command such as `git switch <branch>` is
+  # text the writer must keep as it is, so a flagged word inside it is not a
+  # finding. P002 still reads the whole line, because a code reference is
+  # exactly what it looks for.
   prose_text=$(printf '%s' "$line" | sed -E -e 's#"[[:space:]]*https?://[^"[:space:]]*"##g' -e "s#'[[:space:]]*https?://[^'[:space:]]*'##g")
   prose_text=$(printf '%s' "$prose_text" | sed -E 's#https?://[^[:space:]<>"'\''`)]*##g')
+  # shellcheck disable=SC2016 # the backticks are the literal being matched
+  prose_text=$(printf '%s' "$prose_text" | sed -E 's/`+[^`]*`+//g')
   if printf '%s' "$prose_text" | grep -qiE '\b(in order to|due to the fact that|seamless|robust)\b'; then
     report "$lineno" "P006" "filler or marketing phrase; use a plain word"
   fi

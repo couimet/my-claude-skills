@@ -13,6 +13,8 @@ The single home for the questions-file format. `/question` resolves paths and re
 ## Template
 
 ```text
+<!-- grill: <identity> -->
+
 # Question Topic
 
 ## Q001: <clear, specific question ending with ?>
@@ -58,6 +60,8 @@ When you have answered every question above, send this to Claude:
 
 ## Structure rules
 
+**The first line is the grill identity**, `<!-- grill: <identity> -->`, written by `extract-answers.sh --stamp`, which copies the value of the wave a resume continues. One grill keeps one value across its waves, and no reader parses it.
+
 Every question carries these fields, in this order:
 
 1. **Heading**: `## QNNN:` using `Q001`, `Q002`, for cross-referencing
@@ -99,6 +103,8 @@ A wave whose just-answered predecessors made a still-open question moot closes w
 A resume that retires the last held questions emits a terminal wave: a title and the `Retired:` section, with no question blocks, no `Held:` section, and no paste-back block, because no answer waits. The extractor reports it as `ACKNOWLEDGED: 0 of 0` with `RETIRED:` above zero, which the run reads as complete:
 
 ```text
+<!-- grill: <identity> -->
+
 # <topic> wave 3
 
 Retired:

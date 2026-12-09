@@ -26,6 +26,10 @@ Every answer ends with `</ANNN>` at column zero. A closer required only for long
 
 A `/g2q` pass emits its questions in waves, and each wave is its own file. Prior waves are never edited, so the newest file is always the state and a resume has nothing to reconcile. A `Held:` section keeps undrafted questions in the record, and a `Retired:` section explains a question the last answers made moot. A terminal wave carries only `Retired:`.
 
+### Waves carry the grill identity
+
+The first line of every wave is `<!-- grill: <identity> -->`, and the identity is the name of the grill's first wave, without its directory and extension. The sequence key that groups waves strips the timestamp, so two grills of one topic in one directory share it, and a working document gated on one grill could bind to the answers of the other. One machine line gives each grill an identity that every wave keeps, and the sequence rule stays the fallback for a file written before the line existed. The value stays opaque to every reader, so ADR 004 keeps its single owner of the naming scheme.
+
 ### The paste-back block names a skill
 
 Every non-terminal file ends with `/answers-ready <absolute path>`, placed after the last closer and before any `Held:` section. It names the skill rather than a shell command because a file that carries an executable command trains a reader to run command strings that arrive through a file.

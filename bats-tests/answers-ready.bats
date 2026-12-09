@@ -56,12 +56,12 @@ _wave() {
 
 # This skill owns the whole acknowledgment contract: both file kinds, the
 # routing between them, the finalize procedure its callers delegate, and the
-# lookup that ties an answered wave to its pending stub. That earns more bytes
-# than a skill that only reads one file, and it still reads less than the
-# copies its callers used to carry. Keep the ceiling in sight: a rule that
-# belongs to a caller does not belong here.
+# lookup that ties an answered wave to its pending stub by grill identity. That
+# earns more bytes than a skill that only reads one file, and it still reads
+# less than the copies its callers used to carry. Keep the ceiling in sight: a
+# rule that belongs to a caller does not belong here.
 @test "answers-ready: stays small, since a SKILL.md costs context on every invoke" {
-  [ "$(wc -c < "$SKILL")" -lt 4750 ]
+  [ "$(wc -c < "$SKILL")" -lt 4850 ]
 }
 
 @test "answers-ready: the finalize procedure lives in finalize-stub.md" {
@@ -397,6 +397,12 @@ _stub() {
   printf 'Production of this plan awaits answers to the questions in %s, which will affect the plan.\n\n# Stub\n' "$2" > "$TEST_TEMP_DIR/$1"
 }
 
+# _wave_gid <filename> <grill identity> <answer-line> — write a wave file
+# carrying the identity line /question-format defines.
+_wave_gid() {
+  printf '<!-- grill: %s -->\n# Wave\n\n## Q001: Why?\n\nOptions:\nA) A thing - a tradeoff\n\n%s\n</A001>\n' "$2" "$3" > "$QDIR/$1"
+}
+
 @test "find-pending-stub: a later wave of the sequence prints the stub" {
   _wave "20261208-090000-001-plan-wave-1.txt" "A001: A"
   _wave "20261208-100000-001-plan-wave-2.txt" "A001: B"
@@ -466,6 +472,45 @@ _stub() {
   run "$STUB_SCRIPT" "$QDIR/nope.txt"
   [ "$status" -eq 1 ]
   [[ "$output" == *"F002"* ]] || false
+}
+
+# The sequence key strips the timestamp, so two grills of one topic share it.
+# The identity line separates them: only the grill the stub names answers it.
+@test "find-pending-stub: a stub matches only the grill that owns it" {
+  _wave_gid "20261208-090000-001-plan-wave-1.txt" "20261208-090000-001" "A001: A"
+  _wave_gid "20261208-100000-001-plan-wave-2.txt" "20261208-090000-001" "A001: A"
+  _wave_gid "20261208-110000-001-plan-wave-1.txt" "20261208-110000-001" "A001: A"
+  _stub "notes/20261208-095000-001-stub.txt" "$QDIR/20261208-090000-001-plan-wave-1.txt"
+  run "$STUB_SCRIPT" "$QDIR/20261208-100000-001-plan-wave-2.txt"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$TEST_TEMP_DIR/notes/20261208-095000-001-stub.txt" ]
+  run "$STUB_SCRIPT" "$QDIR/20261208-110000-001-plan-wave-1.txt"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "find-pending-stub: a side with no identity still matches by sequence" {
+  _wave "20261208-090000-001-plan-wave-1.txt" "A001: A"
+  _wave_gid "20261208-100000-001-plan-wave-2.txt" "20261208-090000-001" "A001: A"
+  _stub "notes/20261208-095000-001-stub.txt" "$QDIR/20261208-090000-001-plan-wave-1.txt"
+  run "$STUB_SCRIPT" "$QDIR/20261208-100000-001-plan-wave-2.txt"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$TEST_TEMP_DIR/notes/20261208-095000-001-stub.txt" ]
+}
+
+# A questions directory can be a symlink, while the writer still creates the
+# other type directories under the logical work folder. The scan follows the
+# logical folder, so the stub in notes/ stays visible.
+@test "find-pending-stub: a stub in a sibling type directory is found through a questions symlink" {
+  local work="$TEST_TEMP_DIR/work" storage="$TEST_TEMP_DIR/storage"
+  mkdir -p "$storage/questions" "$work/notes"
+  ln -s "$storage/questions" "$work/questions"
+  printf '<!-- grill: 20261208-090000-001 -->\n# Wave\n' > "$storage/questions/20261208-090000-001-plan-wave-1.txt"
+  printf 'Production of this plan awaits answers to the questions in %s, which will affect the plan.\n\n# Stub\n' "$work/questions/20261208-090000-001-plan-wave-1.txt" > "$work/notes/20261208-095000-001-stub.txt"
+  run "$STUB_SCRIPT" "$work/questions/20261208-090000-001-plan-wave-1.txt"
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 1 ]
+  [[ "$output" == *"/work/notes/20261208-095000-001-stub.txt" ]] || false
 }
 
 # =============================================================

@@ -178,6 +178,53 @@ teardown() {
   [[ "$output" == *"P007"* ]] || false
 }
 
+# A command inside an inline code span is text the writer must keep as it is, so
+# a flagged word there is not a finding. The prose beside the span still is.
+@test "check-prose: P006 ignores a flagged word inside an inline code span" {
+  printf '# Title\n\nRun `git switch robust` to return to the branch.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "check-prose: P006 still flags a flagged word outside a span on the same line" {
+  printf '# Title\n\nRun `git switch main` for a robust fix.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"P006"* ]] || false
+}
+
+@test "check-prose: P007 ignores an em dash inside an inline code span" {
+  printf '# Title\n\nKeep `a — b` as one name.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "check-prose: P007 still flags an em dash outside a span on the same line" {
+  printf '# Title\n\nKeep `a b` as one name — it is the file.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"P007"* ]] || false
+}
+
+@test "check-prose: P008 ignores a self-correction phrase inside an inline code span" {
+  printf '# Title\n\nSay `oh wait` once, and then stop.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+# The identity line /question-format defines is machine data, so no rule reads
+# it. Its value is a filename, which can hold a flagged word and characters the
+# writer cannot change. Without the exemption this file reports lines 1 and 2.
+@test "check-prose: a machine comment line is not prose" {
+  printf '<!-- grill: 20261209-070929-001-robust-caching-wave-1 -->\nProse that follows the identity line.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
 # =============================================================
 # Exemptions. A checker that cried wolf on its own documentation would be
 # turned off, and these skills document the very forms it flags.

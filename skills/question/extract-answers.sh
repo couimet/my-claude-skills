@@ -1,15 +1,23 @@
 #!/usr/bin/env bash
 #
-# extract-answers.sh — Print the answers of a /question wave file without
-# reading the file into a model's context.
+# extract-answers.sh — Read a /question wave file without reading it into a
+# model's context, and write the two machine values a wave carries.
 #
 # A wave file runs to several thousand tokens while its answers run to a few
 # dozen. A script's source never enters the model's context, only its stdout,
 # so the filtering this performs costs nothing.
 #
-# Usage: extract-answers.sh <wave-file>
+# The same argument holds for the two values the writer must supply exactly:
+# the next wave number, and the grill identity line. A model that derives
+# either one can produce a plausible wrong value, and a wrong identity defeats
+# the sequence fallback that a missing one still uses. Both live here so the
+# writer passes a path and reads one line, and never builds the value itself.
 #
-# Output (stdout):
+# Usage: extract-answers.sh <wave-file>
+#        extract-answers.sh --next-number [<previous-wave>]
+#        extract-answers.sh --stamp <wave-file> [--from <previous-wave>]
+#
+# Output (stdout), read mode:
 #   ACKNOWLEDGED: <n> of <total>
 #   UNANSWERED: <space-separated answer ids still carrying [RECOMMENDED]>
 #   HELD: <n>, then one indented line per held question
@@ -18,6 +26,18 @@
 #   A002: <letter>, <letter> | <option text> ; <option text>
 #     <the rest of the answer line after the letters, indented>
 #     <further lines of a multi-line answer, indented, printed whole>
+#
+# Output (stdout), --next-number:
+#   the wave number to embed in the next path, one more than the -wave-N suffix
+#   of <previous-wave>, or 1 with no argument or with a name that has none.
+#
+# Output (stdout), --stamp: nothing. The first line of <wave-file> becomes the
+#   identity line that /question-format defines, followed by a blank line. The
+#   value is the one the first line of <previous-wave> carries when --from is
+#   given and that file opens with an identity line. Otherwise it is the name
+#   of <wave-file>, without its directory and extension. A file that already
+#   opens with an identity line keeps it, so a repeated call changes nothing,
+#   and the value stays opaque: this script writes it and no reader parses it.
 #
 # The letters are a run of bare A-E tokens at the start of the answer line,
 # split by commas, spaces, or both. The rest of the line loses one leading `;`,
@@ -39,6 +59,7 @@
 #   X007 — the file contains no answers and no retired entries
 #   X008 — two or more letters are followed by text that does not start with
 #          `;`, so the text can be a further choice or a reason
+#   X009 — a mode call is malformed: one mode per call, and a flag needs a value
 #
 # A terminal wave holds only retired entries and no answers. It is valid: it
 # reports ACKNOWLEDGED: 0 of 0 with RETIRED above zero, which marks the grill
@@ -46,11 +67,20 @@
 
 set -euo pipefail
 
+PREFIX='<!-- grill: '
+TAIL=' -->'
+ID_RE='^<!-- grill: .+ -->[[:space:]]*$'
+
 usage() {
   cat <<'EOF'
 Usage: extract-answers.sh <wave-file>
+       extract-answers.sh --next-number [<previous-wave>]
+       extract-answers.sh --stamp <wave-file> [--from <previous-wave>]
 
   wave-file   Absolute path to a /question-format questions file
+  --next-number  print the wave number to embed in the next path
+  --stamp        write the grill identity line as the first line of <wave-file>
+  --from         the wave a resume continues, whose identity the stamp copies
 EOF
 }
 
@@ -59,12 +89,112 @@ die() {
   exit 1
 }
 
-if [ "$#" -ne 1 ]; then
-  usage >&2
-  die "X001" "expected exactly one argument, got $#"
+# _identity <file> — the value the first line of <file> carries, or nothing
+# when that line is not an identity line. Only the first line counts.
+_identity() {
+  local first
+  first="$(head -n 1 "$1" 2>/dev/null)" || {
+    printf ''
+    return 0
+  }
+  [[ "$first" =~ $ID_RE ]] || {
+    printf ''
+    return 0
+  }
+  first="${first#"$PREFIX"}"
+  printf '%s' "${first%"$TAIL"}"
+}
+
+mode=""
+FILE=""
+prev=""
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --next-number)
+      [ -z "$mode" ] || die "X009" "one mode per call, got '$mode' and '$1'"
+      mode="next"
+      shift
+      case "${1:-}" in
+        "" | -*) ;;
+        *)
+          FILE="$1"
+          shift
+          ;;
+      esac
+      ;;
+    --stamp)
+      [ -z "$mode" ] || die "X009" "one mode per call, got '$mode' and '$1'"
+      mode="stamp"
+      shift
+      [ "$#" -ge 1 ] || die "X009" "--stamp requires a wave file path"
+      case "$1" in
+        -*) die "X009" "--stamp requires a wave file path, got '$1'" ;;
+      esac
+      FILE="$1"
+      shift
+      ;;
+    --from)
+      [ "$#" -ge 2 ] || die "X009" "--from requires a previous wave file path"
+      prev="$2"
+      shift 2
+      ;;
+    *)
+      [ -z "$mode" ] || die "X009" "unexpected argument '$1'"
+      [ -z "$FILE" ] || die "X001" "expected exactly one argument, got two"
+      FILE="$1"
+      shift
+      ;;
+  esac
+done
+
+if [ "$mode" = "next" ]; then
+  number=1
+  if [ -n "$FILE" ]; then
+    [ -r "$FILE" ] || die "X002" "cannot read '$FILE'"
+    base="$(basename "$FILE")"
+    base="${base%.*}"
+    if [[ "$base" =~ -wave-([0-9]+)$ ]]; then
+      # 10# forces base 10, because a wave number never carries octal digits.
+      number=$((10#${BASH_REMATCH[1]} + 1))
+    fi
+  fi
+  printf '%s\n' "$number"
+  exit 0
 fi
 
-FILE="$1"
+if [ "$mode" = "stamp" ]; then
+  [ -r "$FILE" ] || die "X002" "cannot read '$FILE'"
+  # A file that already opens with an identity line keeps it.
+  [ -z "$(_identity "$FILE")" ] || exit 0
+
+  value=""
+  if [ -n "$prev" ]; then
+    [ -r "$prev" ] || die "X002" "cannot read '$prev'"
+    value="$(_identity "$prev")"
+  fi
+  if [ -z "$value" ]; then
+    value="$(basename "$FILE")"
+    value="${value%.*}"
+  fi
+
+  # The write goes through a file beside the wave, then back over it, so the
+  # wave keeps its inode and permissions and a failed read never empties it.
+  tmp="$(mktemp "${FILE}.XXXXXX" 2>/dev/null)" \
+    || die "X002" "cannot write beside '$FILE'"
+  trap 'rm -f "$tmp"' EXIT
+  {
+    printf '%s%s%s\n\n' "$PREFIX" "$value" "$TAIL"
+    cat "$FILE"
+  } > "$tmp"
+  cat "$tmp" > "$FILE"
+  exit 0
+fi
+
+if [ -z "$FILE" ]; then
+  usage >&2
+  die "X001" "expected exactly one argument, got none"
+fi
 
 [ -r "$FILE" ] || die "X002" "cannot read '$FILE'"
 [ -s "$FILE" ] || die "X003" "'$FILE' is empty"

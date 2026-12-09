@@ -56,13 +56,13 @@ Run it once per wave file of the sequence, because a resume needs every wave's a
 
 ## Step 3: Act on a wave file's answers
 
-Find the pending stub of this sequence first:
+Find the pending stub of this grill first:
 
 ```bash
 ~/.claude/skills/answers-ready/find-pending-stub.sh "<path>"
 ```
 
-It prints this sequence's pending stub, or nothing. A printed path goes to Step 4. Ask which one with `AskUserQuestion` when it prints several. With none, act on the extractor's output:
+It prints the pending stub of this grill, or nothing. The grill identity on the wave file's first line decides the match, and a file without one matches by sequence. A printed path goes to Step 4. Ask which one with `AskUserQuestion` when it prints several. With none, act on the extractor's output:
 
 - `UNANSWERED:` lists answers still carrying `[RECOMMENDED]`. **Stop.** Name those questions and wait. A standing marker never means acceptance.
 - `HELD:` above zero means the grill is paused. Resume it with `/g2q` rather than finalizing.

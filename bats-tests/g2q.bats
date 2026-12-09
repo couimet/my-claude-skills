@@ -112,6 +112,37 @@ load test_helper
 }
 
 # =============================================================
+# The grill identity
+# =============================================================
+#
+# The sequence key strips the timestamp, so two grills of one topic share it.
+# /question-format defines an identity line, /g2q writes it on every wave, and
+# /answers-ready matches a pending stub on it.
+
+@test "question-format skill: the template carries the grill identity line" {
+  grep -q '^<!-- grill: <identity> -->$' "$PROJECT_ROOT/skills/question-format/SKILL.md"
+  grep -q "The first line is the grill identity" "$PROJECT_ROOT/skills/question-format/SKILL.md"
+}
+
+@test "g2q skill: writes the identity on a first pass and copies it on a resume" {
+  grep -q -- '--stamp "<path>" --from "<previous wave>"' "$PROJECT_ROOT/skills/g2q/SKILL.md"
+  grep -q -- 'extract-answers.sh --next-number "<previous wave>"' "$PROJECT_ROOT/skills/g2q/SKILL.md"
+}
+
+@test "g2q skill: states no working-file naming format" {
+  run grep -q "YYYYMMDD-HHMMSS" "$PROJECT_ROOT/skills/g2q/SKILL.md"
+  [ "$status" -ne 0 ]
+}
+
+@test "answers-ready skill: names the identity as the match rule" {
+  grep -q "grill identity on the wave file's first line" "$PROJECT_ROOT/skills/answers-ready/SKILL.md"
+}
+
+@test "g2q skill: the resume takes the newest wave from the caller" {
+  grep -q "the caller names the newest wave file of the grill" "$PROJECT_ROOT/skills/g2q/SKILL.md"
+}
+
+# =============================================================
 # /question <-> /g2q delegation contract
 # =============================================================
 

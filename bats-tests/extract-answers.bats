@@ -105,6 +105,92 @@ EOF
 }
 
 # =============================================================
+# The machine values the writer must supply
+# =============================================================
+#
+# The wave number and the grill identity are values a model can get plausibly
+# wrong, and a wrong identity defeats the sequence fallback that a missing one
+# still uses. Both come from the script, so the writer passes a path and reads
+# one line.
+
+@test "extract-answers: --next-number prints 1 with no argument" {
+  run "$SCRIPT" --next-number
+  [ "$status" -eq 0 ]
+  [ "$output" = "1" ]
+}
+
+@test "extract-answers: --next-number counts up from the previous wave" {
+  _wave 20261208-100000-001-plan-wave-2.txt
+  run "$SCRIPT" --next-number 20261208-100000-001-plan-wave-2.txt
+  [ "$status" -eq 0 ]
+  [ "$output" = "3" ]
+}
+
+@test "extract-answers: --next-number prints 1 for a name with no wave suffix" {
+  _wave 20261208-100000-001-plan.txt
+  run "$SCRIPT" --next-number 20261208-100000-001-plan.txt
+  [ "$status" -eq 0 ]
+  [ "$output" = "1" ]
+}
+
+@test "extract-answers: --stamp writes the file's own name without directory or extension" {
+  printf '# Wave\n\nA001: A\n</A001>\n' > 20261208-090000-001-plan-wave-1.txt
+  run "$SCRIPT" --stamp 20261208-090000-001-plan-wave-1.txt
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ "$(head -n 1 20261208-090000-001-plan-wave-1.txt)" = "<!-- grill: 20261208-090000-001-plan-wave-1 -->" ]
+  [ "$(sed -n '2p' 20261208-090000-001-plan-wave-1.txt)" = "" ]
+  [ "$(sed -n '3p' 20261208-090000-001-plan-wave-1.txt)" = "# Wave" ]
+}
+
+@test "extract-answers: --stamp copies the identity of the wave a resume continues" {
+  printf '<!-- grill: 20261208-090000-001-plan-wave-1 -->\n\n# Wave\n\nA001: A\n</A001>\n' > 20261208-090000-001-plan-wave-1.txt
+  printf '# Wave 2\n\nA001: A\n</A001>\n' > 20261208-100000-001-plan-wave-2.txt
+  run "$SCRIPT" --stamp 20261208-100000-001-plan-wave-2.txt --from 20261208-090000-001-plan-wave-1.txt
+  [ "$status" -eq 0 ]
+  [ "$(head -n 1 20261208-100000-001-plan-wave-2.txt)" = "<!-- grill: 20261208-090000-001-plan-wave-1 -->" ]
+}
+
+@test "extract-answers: --stamp falls back to the wave's name when the previous one has no identity" {
+  printf '# Wave\n\nA001: A\n</A001>\n' > 20261208-090000-001-plan-wave-1.txt
+  printf '# Wave 2\n\nA001: A\n</A001>\n' > 20261208-100000-001-plan-wave-2.txt
+  run "$SCRIPT" --stamp 20261208-100000-001-plan-wave-2.txt --from 20261208-090000-001-plan-wave-1.txt
+  [ "$status" -eq 0 ]
+  [ "$(head -n 1 20261208-100000-001-plan-wave-2.txt)" = "<!-- grill: 20261208-100000-001-plan-wave-2 -->" ]
+}
+
+@test "extract-answers: --stamp changes nothing on a second call" {
+  printf '# Wave\n\nA001: A\n</A001>\n' > 20261208-090000-001-plan-wave-1.txt
+  run "$SCRIPT" --stamp 20261208-090000-001-plan-wave-1.txt
+  [ "$status" -eq 0 ]
+  before="$(cat 20261208-090000-001-plan-wave-1.txt)"
+  run "$SCRIPT" --stamp 20261208-090000-001-plan-wave-1.txt
+  [ "$status" -eq 0 ]
+  [ "$(cat 20261208-090000-001-plan-wave-1.txt)" = "$before" ]
+}
+
+@test "extract-answers: a mode call keeps the read output unchanged" {
+  printf '# Wave\n\nA001: A\n</A001>\n' > 20261208-090000-001-plan-wave-1.txt
+  run "$SCRIPT" --stamp 20261208-090000-001-plan-wave-1.txt
+  [ "$status" -eq 0 ]
+  run "$SCRIPT" 20261208-090000-001-plan-wave-1.txt
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"ACKNOWLEDGED: 1 of 1"* ]] || false
+}
+
+@test "extract-answers: X009 on a malformed mode call, X002 on a missing file" {
+  run "$SCRIPT" --stamp
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"X009"* ]] || false
+  run "$SCRIPT" --next-number --stamp x.txt
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"X009"* ]] || false
+  run "$SCRIPT" --stamp missing.txt
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"X002"* ]] || false
+}
+
+# =============================================================
 # Multi-line answers
 # =============================================================
 
