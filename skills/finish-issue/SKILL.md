@@ -114,7 +114,7 @@ git status
 - If formatting makes changes → prepare a commit
 - If tests fail → investigate and fix before proceeding
 - If uncommitted changes exist → notify user
-- **Check for project-local hooks**: if the project has a `/finish-issue-hook` skill (foundation skill in the project's `.claude/skills/` directory), it is loaded as additional context automatically. Read it and incorporate whatever it specifies. If no such skill exists, continue with the vanilla workflow. See `/skill-hooks` for the full extension mechanism.
+- **Check for hooks**: if a `/finish-issue-hook` skill exists in any skill directory (enterprise, personal, project, or plugin), it is loaded as additional context automatically. Read it and incorporate whatever it specifies. If no such skill exists, continue with the vanilla workflow. See `/skill-hooks` for the full extension mechanism.
 
 ## Step 3: Documentation Review
 
@@ -147,8 +147,8 @@ Check if documentation updates are needed. Common touchpoints:
 
 Collect information from:
 
-- Commit history: read `Base branch:` from the resolved plan (recorded by `/start-issue` or `/start-side-quest`). Fall back to `origin/main` if absent. Run: `git log --oneline <base-branch>..HEAD`
-- **Actual change set**: run `git diff --stat <base-branch>..HEAD` and `git diff <base-branch>..HEAD`. This is the single source of truth for what actually changed on the branch. Use it to filter which context is relevant. If a file or change doesn't appear in the diff, don't mention it in the PR description
+- Commit history: read `Base branch:` from the resolved plan (recorded by `/start-issue` or `/start-side-quest`). Fall back to `origin/main` if absent. Run: `git log --oneline "<base-branch>..HEAD"`
+- **Actual change set**: run `git diff --stat "<base-branch>..HEAD"`. This is the branch file inventory. Read a targeted `git diff "<base-branch>..HEAD" -- "<path>"` when the log, the plan, breadcrumbs, and the stat do not explain a file's purpose or show a behavioral claim the PR description will make.
 - **Resolved plan** (from Step 1b): read to extract the goal and rationale. This is the primary reference
 - Breadcrumbs (if exists): incorporate highlights into the PR description. Use the paths below based on mode
 - Auxiliary working documents: PR-comment responses, interim analysis notes. Globbed separately so multi-round PR feedback isn't lost. Use the paths below based on mode
@@ -174,8 +174,6 @@ Note whether a template was found and its path. This is used in Step 5. If none 
 - Auxiliary scratchpads: `Glob(pattern="*side-quest-<slug>*", path="<base>/scratchpads")` (excluding the resolved plan)
 
 ## Step 5: Generate PR Description Working Document
-
-See `/pre-write` for the think-before-writing rule: complete all reasoning before writing the first word.
 
 **Issue mode**: use description: `finish-issue-<ID>`
 
@@ -235,7 +233,7 @@ Fill `<VERSION>` from:
 
 This footer replaces the default `🤖 Generated with [Claude Code](https://claude.com/claude-code)` line. Do not add both. The skill footer is the sole attribution.
 
-**Diff-filtering rule:** The `## Changes` section must be derivable from the `git diff --stat` output captured in Step 4. Use one bullet per logical grouping in the diff, not one bullet per conversation turn. Drop any mention of files, edits, or approaches that don't appear in the final diff. The `## Summary` must describe what shipped, not what was considered. Populate `## Key Discoveries` from breadcrumbs or the active plan's assumptions/deviations. Only include findings that relate to the final shipped changes. If an approach was tried then replaced, only the final approach matters. Omit the section entirely when there is nothing to surface.
+**Diff-filtering rule:** The Step 4 stat output is the file inventory for `## Changes`, not evidence for a behavioral claim. When the log, the plan, the breadcrumbs, and the stat do not show a claim's change, read that file's patch. Drop any claim the final patch does not support, and any file, edit, or approach absent from the final diff. Use one bullet per logical grouping, not per turn. The `## Summary` describes what shipped, not what was considered.
 
 Formatting: see `/prose-style` for hard-wrap, code-reference, and GitHub-reference rules.
 
@@ -246,7 +244,6 @@ Length: title under 70 characters, formatted `[<branch-name>] Short summary`. Bo
 Format: line 1 is the title. Line 2 is blank. The remaining lines are the body, following the PR template sections in order (Summary, Changes, Key Discoveries, Test Plan, Related). If a repository template was detected in Step 4, follow that template's body structure instead and preserve its headers verbatim. Strip any `🤖 Generated with [Claude Code]` line from the detected template before preserving content. The skill footer is the sole attribution. The title-on-line-1 convention is independent of the template.
 Scope: changes that shipped on this branch only. Document future work, alternatives considered, and abandoned approaches elsewhere.
 Tone: direct, why-focused, reviewer-facing. Avoid restating the diff.
-Footer: `Generated by /finish-issue v<VERSION> • [my-claude-skills](https://github.com/couimet/my-claude-skills)` as the last content line, preceded by a blank line. Read `<VERSION>` from `skill-version.sh finish-issue`. This replaces the default `🤖 Generated with [Claude Code]`. Do not add both.
 
 ### Step 5b: Write last-finish-issue Pointer (Issue Mode Only)
 
@@ -263,30 +260,10 @@ If unclear whether documentation is needed or other decisions arise:
 
 ## Step 7: Report Status and STOP
 
-**Issue mode:**
+**Issue mode and side-quest mode:**
 
 ```text
-=== Issue #NUMBER Ready for PR ===
-
-Verification:
-- format: [ran / no changes needed]
-- tests: [all pass / X tests, Y passing]
-- uncommitted changes: [none / list]
-
-PR description: <actual-absolute-path-to-pr-description>
-
----
-
-Ready for PR. Review the file and:
-1. Commit: git add -p && git commit -F "<actual-absolute-path-to-pr-description>"
-2. Push and create PR: gh pr create --title "..." --body-file "<actual-absolute-path-to-pr-description>"
-3. Or ask Claude to create the PR
-```
-
-**Side-quest mode:**
-
-```text
-=== Side-Quest '<slug>' Ready for PR ===
+=== <Issue #NUMBER | Side-Quest '<slug>'> Ready for PR ===
 
 Verification:
 - format: [ran / no changes needed]

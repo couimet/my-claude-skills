@@ -1,7 +1,7 @@
 ---
 name: pre-write
 version: 2026.11.18@1d06bc6
-description: Think-before-writing rule for content-generating skills. Complete all reasoning before producing any file content. Auto-consulted before any skill writes file content.
+description: Think-before-writing rule. Auto-consulted before a skill writes file content.
 user-invocable: false
 allowed-tools:
 ---

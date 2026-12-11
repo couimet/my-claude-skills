@@ -92,6 +92,139 @@ teardown() {
   [[ "$output" == *"P005"* ]] || false
 }
 
+@test "check-prose: P006 flags a filler or marketing phrase" {
+  printf '# Title\n\nWe did it in order to make the output seamless.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"P006"* ]] || false
+}
+
+@test "check-prose: P006 ignores a flagged word inside a URL" {
+  printf '# Title\n\nSee https://example.com/robust for the details.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "check-prose: P006 flags a flagged word in link text beside a URL" {
+  printf '# Title\n\nSee <a href="https://example.com/docs">robust</a>.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"P006"* ]] || false
+}
+
+@test "check-prose: P006 ignores a flagged word in a quoted URL with parentheses" {
+  printf '# Title\n\nSee <a href="https://example.com/a(b)/robust">docs</a>.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "check-prose: P006 ignores a flagged word in a quoted URL with an apostrophe" {
+  printf '# Title\n\nSee <a href="https://example.com/it'\''s-robust">docs</a>.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "check-prose: P006 flags a phrase after a quoted URL" {
+  printf '# Title\n\nThe note says "https://example.com/docs is robust".\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"P006"* ]] || false
+}
+
+@test "check-prose: P006 still flags a phrase outside a URL on the same line" {
+  printf '# Title\n\nSee https://example.com/docs for a robust fix.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"P006"* ]] || false
+}
+
+@test "check-prose: P007 flags an em dash" {
+  printf '# Title\n\nThe fix works — and it is small.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"P007"* ]] || false
+}
+
+@test "check-prose: P008 flags a mid-stream self-correction phrase" {
+  printf '# Title\n\nOh wait, the second path is better.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"P008"* ]] || false
+}
+
+# The writer must keep every URL unchanged, so a URL that holds a flagged
+# character is not a finding: the fix would break the URL.
+@test "check-prose: P007 ignores an em dash inside a URL" {
+  printf '# Title\n\nSee https://example.com/a—b for details.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "check-prose: P008 ignores a self-correction phrase inside a URL" {
+  printf '# Title\n\nSee https://example.com/hmm for details.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "check-prose: P007 still flags an em dash outside a URL on the same line" {
+  printf '# Title\n\nSee https://example.com/x for details. The fix works — and is small.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"P007"* ]] || false
+}
+
+# A command inside an inline code span is text the writer must keep as it is, so
+# a flagged word there is not a finding. The prose beside the span still is.
+@test "check-prose: P006 ignores a flagged word inside an inline code span" {
+  printf '# Title\n\nRun `git switch robust` to return to the branch.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "check-prose: P006 still flags a flagged word outside a span on the same line" {
+  printf '# Title\n\nRun `git switch main` for a robust fix.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"P006"* ]] || false
+}
+
+@test "check-prose: P007 ignores an em dash inside an inline code span" {
+  printf '# Title\n\nKeep `a — b` as one name.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "check-prose: P007 still flags an em dash outside a span on the same line" {
+  printf '# Title\n\nKeep `a b` as one name — it is the file.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"P007"* ]] || false
+}
+
+@test "check-prose: P008 ignores a self-correction phrase inside an inline code span" {
+  printf '# Title\n\nSay `oh wait` once, and then stop.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+# The identity line /question-format defines is machine data, so no rule reads
+# it. Its value is a filename, which can hold a flagged word and characters the
+# writer cannot change. Without the exemption this file reports lines 1 and 2.
+@test "check-prose: a machine comment line is not prose" {
+  printf '<!-- grill: 20261209-070929-001-robust-caching-wave-1 -->\nProse that follows the identity line.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
 # =============================================================
 # Exemptions. A checker that cried wolf on its own documentation would be
 # turned off, and these skills document the very forms it flags.
@@ -254,6 +387,31 @@ teardown() {
   run "$SCRIPT" "$FILE"
   [ "$status" -eq 1 ]
   [ "$output" = "8: P001 mid-paragraph line break (hard wrap)" ]
+}
+
+# /draft-issue imports a body verbatim, so the imported prose belongs to the
+# author and the checker must not report it. The field is machine data, and
+# filing strips it with the rest of the front matter.
+@test "check-prose: prose-check: skip suppresses every finding below the front matter" {
+  printf -- '---\nprose-check: skip\n---\n\n# Title\n\nThis sentence wraps\nonto a line in order to finish.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "check-prose: the same body without prose-check: skip still reports" {
+  printf -- '---\ntarget-repo: owner/repo\n---\n\n# Title\n\nThis sentence wraps\nonto a line in order to finish.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"P001"* ]] || false
+  [[ "$output" == *"P006"* ]] || false
+}
+
+@test "check-prose: prose-check: skip outside the front matter changes nothing" {
+  printf -- '# Title\n\nUse in order to finish.\n\nprose-check: skip\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"P006"* ]] || false
 }
 
 @test "check-prose: a --- after prose does not open a front-matter block" {

@@ -4,8 +4,8 @@
 #
 # The prose rules in /prose-style split into two kinds. The mechanical ones are
 # exactly detectable from the text, and this script owns them. The judgment
-# ones (AI-writing tells, filler, whether a hedge survived a conciseness pass)
-# are not, and a reader still has to make those.
+# ones (AI-writing tells, vague attributions, generic positive conclusions) are
+# not, and a reader still has to make those.
 #
 # The point is token cost, not convenience. Re-reading a generated file to
 # check it by eye pulls the whole file back into context; this prints a handful
@@ -23,6 +23,18 @@
 #   P003  plain-text line reference ("lines 26-37", "Line 539")
 #   P004  short-form GitHub reference (#NNN, PR #NNN, issue #NNN)
 #   P005  relative .claude-work/ path
+#   P006  filler or marketing phrase ("in order to", "seamless", "robust")
+#   P007  em dash
+#   P008  mid-stream self-correction phrase ("oh wait", "I now realize", "hmm")
+#         A URL token is stripped before P006, P007, and P008, because a URL
+#         path can hold any of the three and every URL must stay unchanged.
+#         An inline code span is stripped too, because a command is not prose
+#         and its text must stay as the writer typed it.
+#
+# A front-matter line `prose-check: skip` suppresses every finding below the
+# block. /draft-issue writes the field when it imports a file, because the
+# importer must keep that body verbatim and the prose it reports on is the
+# author's, not the writer's. A file without the field is checked as before.
 #
 # Exit codes:
 #   0  — no findings
@@ -37,6 +49,15 @@ Usage: check-prose.sh <file>
 
 Reports mechanical prose violations by line number. Prints nothing and exits 0
 when the file is clean. Exits 1 when it finds something, 2 on a usage error.
+
+A front-matter line `prose-check: skip` suppresses every finding below the
+front-matter block.
+
+Codes:
+  P001 hard wrap          P005 relative .claude-work/ path
+  P002 backtick code ref  P006 filler or marketing phrase
+  P003 plain-text line ref P007 em dash
+  P004 short-form GitHub ref P008 self-correction phrase
 
   --help  Show this help message
 EOF
@@ -89,6 +110,7 @@ prev_label=0
 # later stays a thematic break.
 seen_content=0
 in_front_matter=0
+skip=0
 
 # A bold label line, **Key:** value, starts a header field. Two such lines in a
 # row are a header block, not a wrapped paragraph, so P001 skips that pair. A
@@ -102,6 +124,13 @@ while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in
       '---'*) in_front_matter=0 ;;
     esac
+    if [[ "$line" =~ ^prose-check:[[:space:]]*skip[[:space:]]*$ ]]; then
+      skip=1
+    fi
+    continue
+  fi
+  if [ "$skip" -eq 1 ]; then
+    prev_text=""
     continue
   fi
   if [ "$seen_content" -eq 0 ] && [ -n "$line" ]; then
@@ -130,14 +159,16 @@ while IFS= read -r line || [ -n "$line" ]; do
   [ -n "$fence" ] && continue
 
   # Structural lines are never prose: headings, table rows, list items,
-  # blockquotes, thematic breaks, and the answer-region delimiters
-  # /question-format defines. A list marker carries its trailing space, so a
-  # bold label such as **Related:** stays prose and is still checked, which is
-  # the form P004 misses most. A bare --- stays excluded: a front-matter
-  # delimiter and a thematic break end no sentence, and reading either as prose
-  # reports the line below it as a wrap.
+  # blockquotes, thematic breaks, machine comment lines, and the answer-region
+  # delimiters /question-format defines. A list marker carries its trailing
+  # space, so a bold label such as **Related:** stays prose and is still
+  # checked, which is the form P004 misses most. A bare --- stays excluded: a
+  # front-matter delimiter and a thematic break end no sentence, and reading
+  # either as prose reports the line below it as a wrap. A comment line is
+  # machine data: /question-format puts the grill identity in one, and its text
+  # is a filename the writer cannot change.
   case "$line" in
-    '#'* | '|'* | '- '* | '* '* | '---'* | '>'* | '</A'* | [0-9]'.'* | '    '*)
+    '#'* | '|'* | '- '* | '* '* | '---'* | '>'* | '</A'* | '<!--'* | [0-9]'.'* | '    '*)
       prev_text=""
       continue
       ;;
@@ -183,6 +214,36 @@ while IFS= read -r line || [ -n "$line" ]; do
   # --- P005: relative .claude-work/ path ----------------------------------
   if printf '%s' "$line" | grep -qE '(^|[^/A-Za-z0-9_.])\.claude-work/'; then
     report "$lineno" "P005" "relative .claude-work/ path; report it absolute"
+  fi
+
+  # --- P006 to P008: filler, em dash, self-correction ----------------------
+  # A URL path can hold a flagged word, an em dash, or a phrase, and the
+  # writer must keep every URL. Remove a complete quoted destination first, so
+  # a parenthesis or an apostrophe inside it stays hidden. Then remove a bare
+  # or Markdown URL, which ends at the first space or at the character that
+  # closes the destination. Adjacent link text stays, so `href="…">word</a>`
+  # keeps the word.
+  #
+  # An inline code span goes next. A command such as `git switch <branch>` is
+  # text the writer must keep as it is, so a flagged word inside it is not a
+  # finding. P002 still reads the whole line, because a code reference is
+  # exactly what it looks for.
+  prose_text=$(printf '%s' "$line" | sed -E -e 's#"[[:space:]]*https?://[^"[:space:]]*"##g' -e "s#'[[:space:]]*https?://[^'[:space:]]*'##g")
+  prose_text=$(printf '%s' "$prose_text" | sed -E 's#https?://[^[:space:]<>"'\''`)]*##g')
+  # shellcheck disable=SC2016 # the backticks are the literal being matched
+  prose_text=$(printf '%s' "$prose_text" | sed -E 's/`+[^`]*`+//g')
+  if printf '%s' "$prose_text" | grep -qiE '\b(in order to|due to the fact that|seamless|robust)\b'; then
+    report "$lineno" "P006" "filler or marketing phrase; use a plain word"
+  fi
+
+  # --- P007: em dash ------------------------------------------------------
+  if printf '%s' "$prose_text" | grep -q '—'; then
+    report "$lineno" "P007" "em dash; use a comma, a colon, or a period"
+  fi
+
+  # --- P008: mid-stream self-correction phrase ----------------------------
+  if printf '%s' "$prose_text" | grep -qiE '\b(oh wait|I now realize|hmm)\b'; then
+    report "$lineno" "P008" "self-correction phrase; remove the in-progress wording"
   fi
 
   prev_text="$line"

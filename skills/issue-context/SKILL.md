@@ -2,7 +2,7 @@
 name: issue-context
 version: 2026.11.18@1d06bc6
 user-invocable: false
-description: Contract for the two scripts that resolve where a working file goes - target-path.sh and claude-work-root.sh. Referenced by name from the skills that write working files.
+description: Path contract for target-path.sh and claude-work-root.sh. Auto-consulted when resolving a working-file path.
 allowed-tools: Bash(*/skills/issue-context/target-path.sh *), Bash(*/skills/issue-context/claude-work-root.sh *)
 ---
 

@@ -2,7 +2,7 @@
 name: ensure-gitignore
 version: 2026.11.18@1d06bc6
 user-invocable: false
-description: Ensures the project root .gitignore contains the Claude skill working directory sentinel. Shell script handles check-and-append in one Bash call. No file contents loaded into context.
+description: Checks and appends the .claude-work/ sentinel to .gitignore in one Bash call. Auto-consulted before a working file is created.
 allowed-tools: Bash(*/skills/ensure-gitignore/ensure-gitignore.sh *)
 ---
 

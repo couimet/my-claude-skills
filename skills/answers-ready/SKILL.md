@@ -4,22 +4,22 @@ version: 2026.11.18@1d06bc6
 description: Collect a user's acknowledgment from a questions wave file or a working document, without reading either into context. Resolves the wave when no path is given, and owns the procedure for finalizing a pending stub.
 argument-hint: '[path-to-wave-file]'
 user-invocable: true
-allowed-tools: Bash(*/skills/question/extract-answers.sh *), Bash(*/skills/answers-ready/find-waves.sh *), Bash(*/skills/answers-ready/classify-ack.sh *), AskUserQuestion
+allowed-tools: Read, Bash(*/skills/question/extract-answers.sh *), Bash(*/skills/answers-ready/find-waves.sh *), Bash(*/skills/answers-ready/classify-ack.sh *), Bash(*/skills/answers-ready/find-pending-stub.sh *), AskUserQuestion
 ---
 
 # Answers Ready
 
 The user has finished an acknowledgment file. Collect it and continue the work that was waiting on it.
 
-Two kinds of file carry one. A questions wave file holds `ANNN:` answers, in the format `/question-format` defines. A `/tackle-pr-comment` working document holds `Decision:` lines instead. Both name this skill in their paste-back block, so both arrive here.
+Two kinds of file carry one. A questions wave file holds `ANNN:` answers, in the `/question-format` shape. A `/tackle-pr-comment` working document holds `Decision:` lines instead. Both name this skill in their paste-back block.
 
 **Input:** $ARGUMENTS (optional absolute path to the file)
 
-**Two signals mean the answers are ready, and no others:** the exact `/answers-ready <path>` invocation, and a wave-file path followed by `ready`. The second exists because that is what a user types unprompted, and recognising only the first would fail it silently.
+**Two signals mean the answers are ready, and no others:** the exact `/answers-ready <path>` invocation, and a wave-file path followed by `ready`. The second is what a user types unprompted, and recognising only the first fails it silently.
 
 ## Step 1: Resolve the file
 
-Remove an exact standalone trailing `ready` token from `$ARGUMENTS` first: it is the second signal above, not part of the path, and the classifier reads it as one. With a path in what remains, use it. With nothing left, run:
+Remove an exact standalone trailing `ready` token from `$ARGUMENTS` first: it is the second signal above, not part of the path. With a path in what remains, use it. With nothing left, run:
 
 ```bash
 ~/.claude/skills/answers-ready/find-waves.sh
@@ -30,11 +30,11 @@ It prints one `<sequence><TAB><path><TAB><marked count>` line per grill sequence
 - **One line:** use that path.
 - **Several lines:** two grills are open. Ask which one with `AskUserQuestion`, listing each sequence name. Never guess.
 - **No lines:** every open wave is fully answered. Say so and stop.
-- **Error `W002`:** there is no questions directory. Relay any stderr line that names a hidden questions folder, then stop.
+- **Error `W002`:** there is no questions directory. Relay any stderr line naming a hidden questions folder, then stop.
 
 ## Step 2: Classify, then read the right way
 
-A wave file and a working document need different readers, and passing one to the other's reader fails with a message about the wrong thing. Classify first:
+A wave file and a working document need different readers, and passing one to the other's reader fails. Classify first:
 
 ```bash
 ~/.claude/skills/answers-ready/classify-ack.sh "<path>"
@@ -42,7 +42,7 @@ A wave file and a working document need different readers, and passing one to th
 
 - **`KIND: wave`** — continue with Step 3.
 - **`KIND: document`** — the same call already printed `DECISIONS:`, `UNACKNOWLEDGED:`, and one line per decision still carrying `[RECOMMENDED]`. Go to Step 3b.
-- **Exit 1 (`C003`)** — the path is neither shape. Say so, name both shapes, and stop. Do not guess.
+- **Exit 1 (`C003`)** — the path is neither shape. Name both shapes, and stop. Do not guess.
 
 For a wave file, extract the answers:
 
@@ -50,11 +50,19 @@ For a wave file, extract the answers:
 ~/.claude/skills/question/extract-answers.sh "<path>"
 ```
 
-Run it once per wave file of the sequence, because a resume needs every wave's answers and not just the newest.
+Run it once per wave file of the sequence, because a resume needs every wave's answers, not just the newest.
 
-**Never read the wave file.** It runs to thousands of tokens; its answers run to dozens. A script's source never enters context, only its stdout, which is why this filtering is free. The extractor prints each answer beside the text of the option it names, so the answers are actionable without the questions in view, and it prints the `Held:` and `Retired:` lines in full.
+**Never read the wave file.** It runs to thousands of tokens; its answers run to dozens. A script's source never enters context, only its stdout, which is why this filtering is free. The extractor prints each answer beside the option it names, so the answers are actionable without the questions in view, and it prints `Held:` and `Retired:` in full.
 
 ## Step 3: Act on a wave file's answers
+
+Find the pending stub of this grill first:
+
+```bash
+~/.claude/skills/answers-ready/find-pending-stub.sh "<path>"
+```
+
+It prints the pending stub of this grill, or nothing. The wave's identity line names the grill's first wave, so a stub whose banner names that wave matches even when the wave carries no identity. Two files with no identity match by sequence. A printed path goes to Step 4. Ask which one with `AskUserQuestion` when it prints several. With none, act on the extractor's output:
 
 - `UNANSWERED:` lists answers still carrying `[RECOMMENDED]`. **Stop.** Name those questions and wait. A standing marker never means acceptance.
 - `HELD:` above zero means the grill is paused. Resume it with `/g2q` rather than finalizing.
@@ -68,12 +76,4 @@ Run it once per wave file of the sequence, because a resume needs every wave's a
 
 ## Step 4: Finalizing a pending stub
 
-A composite skill that gated its working document on a grill left a pending stub behind: a banner, an outline, and no finalized content. This is the procedure that closes it, and it is the same for every caller. A caller names only what differs: what the document is, which of its sections the answers resolve, and what happens to its pointer.
-
-1. **Check the extractor's output before anything else.** `UNANSWERED:` means stop, name those questions, and wait. `HELD:` above zero means the run is paused: resume grilling by re-running `/g2q`, using the stub's outline plus every answer collected so far as its topic, report the new wave file path, and wait for the user to answer it. The stub stays pending through the pause.
-2. **Only when the newest wave file holds nothing** do you fold every answer from every wave into the document and rewrite the stub into the finalized version, resolving each ambiguity per its answer.
-3. **Remove the pending-stub banner line.**
-4. **Rewrite the same file**, so any pointer that already targets it stays valid.
-5. **Report the finalized path and STOP**, matching the caller's no-questions-raised output.
-
-The document is drafted once and finalized once, at the end of the wave sequence. No step before this one writes the finalized version when the gate raised questions.
+When Step 3 printed a stub, read `~/.claude/skills/answers-ready/finalize-stub.md` and follow it. It owns the marker checks, the paused resume, the fold, and the banner removal, on a terminal wave too.

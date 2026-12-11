@@ -1,4 +1,4 @@
-.PHONY: check lint lint-fix lint-md lint-md-fix fmt-check format lint-sh lint-budget token-report test coverage install-prereqs stamp
+.PHONY: check lint lint-fix lint-md lint-md-fix fmt-check format lint-sh lint-budget token-report test coverage coverage-native install-prereqs stamp
 
 include versions.mk
 
@@ -45,9 +45,13 @@ test: install-prereqs lint-sh
 	bats bats-tests/
 
 # Runs the BATS suite under kcov and writes a Cobertura report to coverage/.
-# Optional: not part of `check`. Requires kcov (not a standard prereq) --
-# the script prints an install hint when it is missing.
+# Optional: not part of `check`. Runs in Docker, because kcov needs Linux and
+# writes an empty report on macOS; the image mirrors the CI coverage job.
 coverage:
+	./scripts/coverage-docker.sh
+
+# The same run with a native kcov, for Linux and CI.
+coverage-native:
 	./scripts/shell-coverage.sh
 
 install-prereqs:

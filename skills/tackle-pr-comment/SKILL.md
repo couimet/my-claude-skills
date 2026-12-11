@@ -4,7 +4,7 @@ version: 2026.11.18@1d06bc6
 description: Tackle a PR comment - analyze feedback, explore code, and create implementation working document
 argument-hint: <pr-comment-url> [--scratchpad]
 skill-kind: composite
-allowed-tools: Read, Glob, Grep, Write, AskUserQuestion, Bash(*/skills/issue-context/branch-issue-id.sh *), Bash(git diff *), Bash(*/skills/commit-msg/commit-scope.sh *), Bash(gh api repos/*/*/pulls/*/reviews/*), Bash(gh api repos/*/*/pulls/comments/*), Bash(gh api repos/*/*/issues/comments/*), Bash(gh api repos/*/*/pulls/*/comments*), Bash(gh api repos/*/*/issues/*/comments*), Bash(mkdir -p *), Bash(date *), Bash(*/skills/issue-context/target-path.sh *), Bash(*/skills/issue-context/get-issue-folder-path.sh *), Bash(*/skills/issue-context/claude-work-root.sh *), Bash(*/skills/question/extract-answers.sh *), Bash(*/skills/answers-ready/find-waves.sh *), Bash(*/skills/prose-style/check-prose.sh *), Bash(*/skills/issue-context/skill-version.sh *), Bash(*/skills/answers-ready/classify-ack.sh *)
+allowed-tools: Read, Glob, Grep, Write, AskUserQuestion, Bash(*/skills/issue-context/branch-issue-id.sh *), Bash(git diff *), Bash(git hash-object *), Bash(*/skills/commit-msg/commit-scope.sh *), Bash(gh api repos/*/*/pulls/*/reviews/*), Bash(gh api repos/*/*/pulls/comments/*), Bash(gh api repos/*/*/issues/comments/*), Bash(gh api repos/*/*/pulls/*/comments*), Bash(gh api repos/*/*/issues/*/comments*), Bash(mkdir -p *), Bash(date *), Bash(*/skills/issue-context/target-path.sh *), Bash(*/skills/issue-context/get-issue-folder-path.sh *), Bash(*/skills/issue-context/claude-work-root.sh *), Bash(*/skills/question/extract-answers.sh *), Bash(*/skills/answers-ready/find-waves.sh *), Bash(*/skills/prose-style/check-prose.sh *), Bash(*/skills/issue-context/skill-version.sh *), Bash(*/skills/answers-ready/classify-ack.sh *)
 ---
 
 # Tackle PR Comment
@@ -83,11 +83,13 @@ Before creating the scratchpad, assess if the feedback is clear enough to act on
 
 ## Step 5: Create Implementation Working Document
 
+**Check for hooks.** If a `/tackle-pr-comment-hook` skill exists in any skill directory (enterprise, personal, project, or plugin), read it and apply its instructions to the working document. Otherwise continue with the vanilla plan. See `/skill-hooks` for the full extension mechanism.
+
 Before drafting, restate the rules that apply to this document: hard-wrap and reference rules from `/prose-style`, and the Output Anchors block below. Then re-read the comment thread, the linked code, and any files explored in Step 3. Decide ACCEPT or IGNORE on each feedback item with the actual code in mind. The analysis is the highest-leverage artifact this skill produces.
 
-**Grill before writing anything.** Work the analysis and action plan out in-session and run `/g2q` on it as a topic, focused on the ACCEPT/IGNORE decisions and the action-plan step ordering. Do not write a draft file first: it costs output tokens and buys nothing on the common path, where grilling raises no questions and the working document is written seconds later. It grills the draft for genuinely open ambiguities (applying the trigger predicate at the top of `/g2q`, the single source of trigger truth), creates a questions file via `/question` when it finds any, and reports whether any were raised and, when raised, whether the run is paused or complete. The report gates how the working document is created in 5a/5b:
+**Grill before writing anything.** Work the analysis and action plan out in-session and run `/g2q` on it as a topic, focused on the ACCEPT/IGNORE decisions and the action-plan step ordering. Do not write a draft file first: it costs output tokens and buys nothing on the common path, where grilling raises no questions and the working document is written seconds later. It grills the draft for genuinely open ambiguities (applying the trigger predicate at the top of `/g2q`, the single source of trigger truth), resolves the questions-file path itself and writes the wave when it finds any, and reports whether any were raised and, when raised, whether the run is paused or complete. The report gates how the working document is created in 5a/5b:
 
-- If grilling raised questions, create the note/scratchpad only as a pending stub (see 5a/5b): it MUST start with the banner `Production of this plan awaits answers to the questions in <absolute questions file path>, which will affect the plan.`, followed by the analysis outline, and MUST NOT contain the finalized analysis and action plan. The stub is the only written record of the reasoning while the grill is open, so the outline must carry enough of it for a later session to resume. Then continue to Step 6. A paused report (the newest wave file ends with questions held for a later wave) still counts as raised: create the stub exactly this way, since answers are pending, and Step 7 re-grills between answer waves before finalizing.
+- If grilling raised questions, create the note/scratchpad only as a pending stub (see 5a/5b): it MUST start with the banner `Production of this plan awaits answers to the questions in <absolute questions file path>, which will affect the plan.`, followed by the shape marker and the analysis outline, and MUST NOT contain the finalized analysis and action plan. The shape marker is `<!-- finalize: kind=note -->`, or `<!-- finalize: kind=scratchpad step_addresses=true -->` on the opt-in path. The stub is the only written record of the reasoning while the grill is open, so the outline must carry enough of it for a later session to resume. Then continue to Step 6. A paused report (the newest wave file ends with questions held for a later wave) still counts as raised: create the stub exactly this way, since answers are pending, and Step 7 re-grills between answer waves before finalizing.
 - If grilling raised nothing, create the full working document per 5a/5b, then continue to Step 6.
 
 Choose the working-document type based on whether formal step tracking is requested:
@@ -104,11 +106,9 @@ Where:
 
 **Naming convention:** use letters (A, B, C) for feedback items in text headings. When the opt-in path applies, use `S001`, `S002` IDs for implementation steps in the JSON block. This avoids confusion when referencing "Feedback B" vs "S002".
 
-**No new CHANGELOG entries.** The working document must never include a step that adds a new CHANGELOG entry. The current branch's existing entry for the in-flight PR may be amended to stay accurate, but no new heading or entry is created — even if the branch has no entry at all. Never draft an "Add CHANGELOG entry" step.
-
 ### 5a. Default path: `/note`
 
-Use `/note` with the description above. When the grilling gate raised questions, create the note only as a pending stub (banner + analysis outline, no finalized plan). Otherwise the note contains (all prose, no JSON step block):
+Use `/note` with the description above. When the grilling gate raised questions, create the note only as a pending stub (banner, shape marker, analysis outline, no finalized plan). Otherwise the note contains (all prose, no JSON step block):
 
 ```markdown
 # PR https://github.com/{owner}/{repo}/pull/{PR_NUMBER} Comment Response
@@ -146,7 +146,7 @@ When you have reviewed every decision above, send this to Claude:
 
 ### 5b. Opt-in path: `/scratchpad`
 
-Use `/scratchpad` with the description above. When the grilling gate raised questions, create the scratchpad only as a pending stub (banner + analysis outline, no finalized plan and no JSON step block yet). Otherwise use the same sections as 5a, except `## Action Plan` is replaced with `## Implementation Plan` containing a fenced JSON step block per the `/scratchpad` Step Tracking schema. For PR-comment work:
+Use `/scratchpad` with the description above. When the grilling gate raised questions, create the scratchpad only as a pending stub (banner, shape marker, analysis outline, no finalized plan and no JSON step block yet). The outline lists the intended steps, so finalization assigns their fields. Otherwise use the same sections as 5a, except `## Action Plan` is replaced with `## Implementation Plan` containing a fenced JSON step block per the `/scratchpad` Step Tracking schema. For PR-comment work:
 
 - Omit `finish_issue_on_complete` (it is `false` by default for ad-hoc scratchpads).
 - Add an `addresses` field to each step listing the feedback item letters it resolves (e.g. `"addresses": ["A", "C"]`).
@@ -203,9 +203,9 @@ Wait for the user:
 
 ## Step 7: Finalize the Plan After Answers
 
-Only reached when Step 5's grilling gate raised questions and the working document is a pending stub. `/answers-ready` owns this procedure: follow its Step 4.
+Only reached when Step 5's grilling gate raised questions and the working document is a pending stub. `/answers-ready` owns this procedure: follow `~/.claude/skills/answers-ready/finalize-stub.md`.
 
-This skill's specifics: the document is the analysis and action plan, the answers resolve each ACCEPT/IGNORE decision and the step ordering, the re-grill topic is the stub's outline plus every answer collected so far, and no pointer needs updating because PR-comment working documents are auxiliary. Report the finalized working-document path and STOP, matching the no-questions-raised output in Step 6.
+This skill's specifics: the document is the analysis and action plan, the answers resolve each ACCEPT/IGNORE decision and the step ordering, the re-grill topic is the stub's outline plus every answer collected so far, and no pointer needs updating because PR-comment working documents are auxiliary. On the opt-in path the finalized scratchpad keeps the fenced step block, `S00N` IDs, an `addresses` array on every step, and `pending` statuses. Report the finalized working-document path and STOP, matching the no-questions-raised output in Step 6.
 
 ## Step 8: Commit Message (After User Approves)
 
@@ -256,7 +256,6 @@ Before finishing initial analysis (Step 6):
 - [ ] Active-plan pointer was NOT overwritten (PR-comment scratchpads are auxiliary)
 - [ ] Plan has specific file/function names
 - [ ] Each step is actionable and concrete
-- [ ] Action plan includes NO new CHANGELOG entry (existing branch entry may be amended only)
 - [ ] Grilling ran before any file was written (Step 5) and gated the working document on the answers
 - [ ] When grilling raised questions, the working document is a pending stub with the awaiting-answers banner and the full analysis and action plan is deferred
 - [ ] User was informed if clarification from reviewer is needed
