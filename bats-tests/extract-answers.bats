@@ -151,12 +151,26 @@ EOF
   [ "$(head -n 1 20261208-100000-001-plan-wave-2.txt)" = "<!-- grill: 20261208-090000-001-plan-wave-1 -->" ]
 }
 
-@test "extract-answers: --stamp falls back to the wave's name when the previous one has no identity" {
+# ADR 007 defines the identity as the name of the grill's first wave, so a
+# resume from an unstamped wave takes that wave's name. The old fallback took
+# the resumed file's own name, and a pending stub that named the first wave
+# then failed to verify the match.
+@test "extract-answers: --stamp takes the previous wave's name when that wave has no identity" {
   printf '# Wave\n\nA001: A\n</A001>\n' > 20261208-090000-001-plan-wave-1.txt
   printf '# Wave 2\n\nA001: A\n</A001>\n' > 20261208-100000-001-plan-wave-2.txt
   run "$SCRIPT" --stamp 20261208-100000-001-plan-wave-2.txt --from 20261208-090000-001-plan-wave-1.txt
   [ "$status" -eq 0 ]
-  [ "$(head -n 1 20261208-100000-001-plan-wave-2.txt)" = "<!-- grill: 20261208-100000-001-plan-wave-2 -->" ]
+  [ "$(head -n 1 20261208-100000-001-plan-wave-2.txt)" = "<!-- grill: 20261208-090000-001-plan-wave-1 -->" ]
+}
+
+# A directory passes the readable-file test, and reading its first line fails.
+# The stamp must still succeed and fall back to the directory's name.
+@test "extract-answers: --stamp survives a --from path whose first line cannot be read" {
+  mkdir prevd
+  printf '# Wave 2\n\nA001: A\n</A001>\n' > 20261208-100000-001-plan-wave-2.txt
+  run "$SCRIPT" --stamp 20261208-100000-001-plan-wave-2.txt --from prevd
+  [ "$status" -eq 0 ]
+  [ "$(head -n 1 20261208-100000-001-plan-wave-2.txt)" = "<!-- grill: prevd -->" ]
 }
 
 @test "extract-answers: --stamp changes nothing on a second call" {
@@ -188,6 +202,9 @@ EOF
   run "$SCRIPT" --stamp missing.txt
   [ "$status" -eq 1 ]
   [[ "$output" == *"X002"* ]] || false
+  run "$SCRIPT" --stamp --from x.txt
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"X009"* ]] || false
 }
 
 # =============================================================

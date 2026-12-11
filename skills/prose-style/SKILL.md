@@ -32,6 +32,8 @@ It prints one line per finding and nothing when the file is clean, so it costs a
 
 One judgment pass remains, because the checker cannot see everything: skim for vague attributions and generic positive conclusions, and skim the prose it skips in list items, table rows, and blockquotes for em dashes and filler phrases. When you tighten the prose, keep every fact, every hedge, every code block, and every URL.
 
+A file that must keep an imported body verbatim carries `prose-check: skip` in its front matter, and the checker reports nothing below the block. Only `/draft-issue` sets the field, on an import, and filing strips it with the rest of the front matter.
+
 ## Rule 2: Code references (in file content)
 
 Use GitHub-style permalink syntax so references become clickable in RangeLink and similar tools. This rule applies to code references written inside generated files (scratchpads, questions, commit messages, PR descriptions). It does NOT apply to terminal output reporting generated file paths — see Rule 4 for that.

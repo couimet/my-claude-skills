@@ -27,13 +27,18 @@
 # which /answers-ready matches a pending stub on.
 question-format 5790
 issue-context-internals 10934
-issue-draft-reader 6583
+# issue-draft-reader grew with the prose-check field row of PR 327. That row
+# and the sentence beside it are the only place a creation skill learns that
+# filing ignores the field.
+issue-draft-reader 6760
 
 # --- prose-style: the rules, the tables, and the judgment pass -------------
 # Rule 1 names the shapes the checker skips, so a reader still checks list
-# items, table rows, and blockquotes for em dashes and filler phrases. The
-# number is the measured size plus the 20-byte headroom.
-prose-style 4882
+# items, table rows, and blockquotes for em dashes and filler phrases. It grew
+# with the prose-check: skip field of PR 327, which a caller must know about
+# before it asks the checker to leave an imported body alone. The number is the
+# measured size plus the 20-byte headroom.
+prose-style 5135
 
 # --- Composite skills still above the 12,000 composite cap ------------------
 # Each orchestrates five or more skills. start-issue and tackle-pr-comment are
@@ -55,6 +60,10 @@ release-article 15819
 # No dedicated slimming pass yet; each is over on its own content.
 changelog 11419
 cleanup-issue 9360
+# draft-issue grew past its cap with the prose-check: skip field of PR 327. An
+# import must write that field, because the body is the author's and the prose
+# checker must not report it.
+draft-issue 8212
 # commit-msg grew with the scope flags of issue 321 (--path, --patch), whose
 # stop rule and scope record a caller must know. It grew again with the
 # empty-tree fallback of PR 327, which keeps an intermediate staged change out

@@ -11,7 +11,7 @@ allowed-tools: Read, Bash(*/skills/question/extract-answers.sh *), Bash(*/skills
 
 The user has finished an acknowledgment file. Collect it and continue the work that was waiting on it.
 
-Two kinds of file carry one. A questions wave file holds `ANNN:` answers, in the format `/question-format` defines. A `/tackle-pr-comment` working document holds `Decision:` lines instead. Both name this skill in their paste-back block.
+Two kinds of file carry one. A questions wave file holds `ANNN:` answers, in the `/question-format` shape. A `/tackle-pr-comment` working document holds `Decision:` lines instead. Both name this skill in their paste-back block.
 
 **Input:** $ARGUMENTS (optional absolute path to the file)
 
@@ -19,7 +19,7 @@ Two kinds of file carry one. A questions wave file holds `ANNN:` answers, in the
 
 ## Step 1: Resolve the file
 
-Remove an exact standalone trailing `ready` token from `$ARGUMENTS` first: it is the second signal above, not part of the path, and the classifier reads it as one. With a path in what remains, use it. With nothing left, run:
+Remove an exact standalone trailing `ready` token from `$ARGUMENTS` first: it is the second signal above, not part of the path. With a path in what remains, use it. With nothing left, run:
 
 ```bash
 ~/.claude/skills/answers-ready/find-waves.sh
@@ -62,7 +62,7 @@ Find the pending stub of this grill first:
 ~/.claude/skills/answers-ready/find-pending-stub.sh "<path>"
 ```
 
-It prints the pending stub of this grill, or nothing. The grill identity on the wave file's first line decides the match, and a file without one matches by sequence. A printed path goes to Step 4. Ask which one with `AskUserQuestion` when it prints several. With none, act on the extractor's output:
+It prints the pending stub of this grill, or nothing. The wave's identity line names the grill's first wave, so a stub whose banner names that wave matches even when the wave carries no identity. Two files with no identity match by sequence. A printed path goes to Step 4. Ask which one with `AskUserQuestion` when it prints several. With none, act on the extractor's output:
 
 - `UNANSWERED:` lists answers still carrying `[RECOMMENDED]`. **Stop.** Name those questions and wait. A standing marker never means acceptance.
 - `HELD:` above zero means the grill is paused. Resume it with `/g2q` rather than finalizing.

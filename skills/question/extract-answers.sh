@@ -34,10 +34,13 @@
 # Output (stdout), --stamp: nothing. The first line of <wave-file> becomes the
 #   identity line that /question-format defines, followed by a blank line. The
 #   value is the one the first line of <previous-wave> carries when --from is
-#   given and that file opens with an identity line. Otherwise it is the name
-#   of <wave-file>, without its directory and extension. A file that already
-#   opens with an identity line keeps it, so a repeated call changes nothing,
-#   and the value stays opaque: this script writes it and no reader parses it.
+#   given and that file opens with an identity line. Otherwise, with --from, it
+#   is the name of <previous-wave> without its directory and extension, because
+#   that wave opens the grill its resume continues. With no --from, it is the
+#   name of <wave-file> without its directory and extension. A file that
+#   already opens with an identity line keeps it, so a repeated call changes
+#   nothing, and the value stays opaque: this script writes it and no reader
+#   parses it.
 #
 # The letters are a run of bare A-E tokens at the start of the answer line,
 # split by commas, spaces, or both. The rest of the line loses one leading `;`,
@@ -115,13 +118,10 @@ while [ "$#" -gt 0 ]; do
       [ -z "$mode" ] || die "X009" "one mode per call, got '$mode' and '$1'"
       mode="next"
       shift
-      case "${1:-}" in
-        "" | -*) ;;
-        *)
-          FILE="$1"
-          shift
-          ;;
-      esac
+      if [ -n "${1:-}" ] && [[ "${1:-}" != -* ]]; then
+        FILE="$1"
+        shift
+      fi
       ;;
     --stamp)
       [ -z "$mode" ] || die "X009" "one mode per call, got '$mode' and '$1'"
@@ -172,6 +172,13 @@ if [ "$mode" = "stamp" ]; then
   if [ -n "$prev" ]; then
     [ -r "$prev" ] || die "X002" "cannot read '$prev'"
     value="$(_identity "$prev")"
+    # A resume from an unstamped wave: that wave opens the grill, so its own
+    # name is the identity ADR 007 defines, and the answer this resume
+    # carries stays the one a pending stub can verify.
+    if [ -z "$value" ]; then
+      value="$(basename "$prev")"
+      value="${value%.*}"
+    fi
   fi
   if [ -z "$value" ]; then
     value="$(basename "$FILE")"
@@ -183,10 +190,8 @@ if [ "$mode" = "stamp" ]; then
   tmp="$(mktemp "${FILE}.XXXXXX" 2>/dev/null)" \
     || die "X002" "cannot write beside '$FILE'"
   trap 'rm -f "$tmp"' EXIT
-  {
-    printf '%s%s%s\n\n' "$PREFIX" "$value" "$TAIL"
-    cat "$FILE"
-  } > "$tmp"
+  printf '%s%s%s\n\n' "$PREFIX" "$value" "$TAIL" > "$tmp"
+  cat "$FILE" >> "$tmp"
   cat "$tmp" > "$FILE"
   exit 0
 fi

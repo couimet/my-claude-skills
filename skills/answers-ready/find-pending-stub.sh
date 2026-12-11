@@ -9,15 +9,20 @@
 # The user answers a wave file, not the stub, so the wave path is the only
 # input a caller holds. This script maps the answered wave to its stub.
 #
-# The association is the grill's identity. /question-format puts an identity
-# line on the first line of every wave of one grill, and the stub's banner
-# names one of those wave files, so two files that both carry it belong to the
-# same grill. The value is opaque here: /issue-context owns how a working file
-# is named, so this script never parses it. A file written before that line
-# existed carries none, and the sequence still ties it: the directory and the
-# name, with the working-file prefix and the -wave-N suffix removed. The
-# identity decides when both sides have one, because two grills of one topic
-# share a sequence key and only the identity tells them apart.
+# The association is the grill's identity. /question-format defines it as the
+# name of the grill's first wave, and ADR 007 defines that value, so the banner
+# names the wave whose name is the identity. Two grills of one topic share a
+# sequence key, and only the identity tells them apart.
+#
+# A stamped answered wave matches a stub in one of two ways. Its identity can
+# equal the identity line the named wave carries, or the named wave's own name
+# without its directory and extension can equal it. The second form is what
+# makes a legacy stub verifiable: its banner names the unstamped first wave,
+# and the answered wave's identity is that file's name. A file written before
+# the identity line existed carries none, and the sequence still ties it: the
+# directory and the name, with the working-file prefix and the -wave-N suffix
+# removed. That fallback applies only when neither side carries an identity,
+# because a stamped named wave proves the stub belongs to a newer grill.
 #
 # Usage: find-pending-stub.sh <answered-questions-file>
 #
@@ -100,10 +105,7 @@ while IFS= read -r candidate; do
 
   # The stub's banner opens the document, so only the first line counts.
   first="$(head -n 1 "$candidate")"
-  case "$first" in
-    "$BANNER"*) ;;
-    *) continue ;;
-  esac
+  [ "${first:0:${#BANNER}}" = "$BANNER" ] || continue
 
   named="${first#"$BANNER"}"
   case "$named" in
@@ -114,21 +116,23 @@ while IFS= read -r candidate; do
   # An absolute path in the same directory, of the same grill. Resolve it,
   # because a work folder can sit behind a symlink and the banner holds the
   # path as target-path.sh printed it.
-  case "$named" in
-    /*) ;;
-    *) continue ;;
-  esac
+  [ "${named:0:1}" = "/" ] || continue
   named_dir="$(cd "$(dirname "$named")" 2>/dev/null && pwd -P)" || continue
   [ "$named_dir" = "$QDIR" ] || continue
 
-  # The identity decides when both files carry one. Two grills of one topic
-  # share a sequence key, so the sequence alone can bind a stub to another
-  # grill's answers. A file written before the identity line existed carries
-  # none, and the sequence rule still matches it.
+  # The identity decides, and an identity that names a file verifies a stub
+  # whose banner names that file even when the file carries no identity line.
   named_gid="$(_grill_id "$named")"
-  if [ -n "$want_gid" ] && [ -n "$named_gid" ]; then
-    [ "$named_gid" = "$want_gid" ] || continue
+  if [ -n "$want_gid" ]; then
+    named_stem="$(basename "$named")"
+    named_stem="${named_stem%.*}"
+    if [ "$named_gid" != "$want_gid" ] && [ "$named_stem" != "$want_gid" ]; then
+      continue
+    fi
   else
+    # Neither side carries an identity. The sequence still ties them, but a
+    # named wave that carries one proves the stub belongs to a newer grill.
+    [ -z "$named_gid" ] || continue
     [ "$(_sequence "$named")" = "$want_seq" ] || continue
   fi
 

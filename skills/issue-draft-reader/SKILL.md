@@ -27,8 +27,9 @@ The standard field set, shared by both creation skills:
 | `blocked-by`     | Dependencies this issue waits on             | list of URLs or keys               |
 | `is-blocking`    | Dependencies this issue unblocks             | list of URLs or keys               |
 | `jira-fields`    | Jira fields set by display name              | indented `Name: value` lines       |
+| `prose-check`    | Keep the body verbatim; value `skip`         | `skip`                             |
 
-A creation skill acts on the keys it understands and ignores the rest, so a draft can carry fields for both trackers. The front-matter block is never filed: creation strips it and files the body.
+A creation skill acts on the keys it understands and ignores the rest, so a draft can carry fields for both trackers. `prose-check` is read by the prose checker only, and filing ignores it. The front-matter block is never filed: creation strips it and files the body.
 
 ## Step 1: Determine the Input Mode
 

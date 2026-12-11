@@ -31,6 +31,11 @@
 #         An inline code span is stripped too, because a command is not prose
 #         and its text must stay as the writer typed it.
 #
+# A front-matter line `prose-check: skip` suppresses every finding below the
+# block. /draft-issue writes the field when it imports a file, because the
+# importer must keep that body verbatim and the prose it reports on is the
+# author's, not the writer's. A file without the field is checked as before.
+#
 # Exit codes:
 #   0  — no findings
 #   1  — findings printed to stdout
@@ -44,6 +49,9 @@ Usage: check-prose.sh <file>
 
 Reports mechanical prose violations by line number. Prints nothing and exits 0
 when the file is clean. Exits 1 when it finds something, 2 on a usage error.
+
+A front-matter line `prose-check: skip` suppresses every finding below the
+front-matter block.
 
 Codes:
   P001 hard wrap          P005 relative .claude-work/ path
@@ -102,6 +110,7 @@ prev_label=0
 # later stays a thematic break.
 seen_content=0
 in_front_matter=0
+skip=0
 
 # A bold label line, **Key:** value, starts a header field. Two such lines in a
 # row are a header block, not a wrapped paragraph, so P001 skips that pair. A
@@ -115,6 +124,13 @@ while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in
       '---'*) in_front_matter=0 ;;
     esac
+    if [[ "$line" =~ ^prose-check:[[:space:]]*skip[[:space:]]*$ ]]; then
+      skip=1
+    fi
+    continue
+  fi
+  if [ "$skip" -eq 1 ]; then
+    prev_text=""
     continue
   fi
   if [ "$seen_content" -eq 0 ] && [ -n "$line" ]; then

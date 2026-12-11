@@ -389,6 +389,31 @@ teardown() {
   [ "$output" = "8: P001 mid-paragraph line break (hard wrap)" ]
 }
 
+# /draft-issue imports a body verbatim, so the imported prose belongs to the
+# author and the checker must not report it. The field is machine data, and
+# filing strips it with the rest of the front matter.
+@test "check-prose: prose-check: skip suppresses every finding below the front matter" {
+  printf -- '---\nprose-check: skip\n---\n\n# Title\n\nThis sentence wraps\nonto a line in order to finish.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "check-prose: the same body without prose-check: skip still reports" {
+  printf -- '---\ntarget-repo: owner/repo\n---\n\n# Title\n\nThis sentence wraps\nonto a line in order to finish.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"P001"* ]] || false
+  [[ "$output" == *"P006"* ]] || false
+}
+
+@test "check-prose: prose-check: skip outside the front matter changes nothing" {
+  printf -- '# Title\n\nUse in order to finish.\n\nprose-check: skip\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"P006"* ]] || false
+}
+
 @test "check-prose: a --- after prose does not open a front-matter block" {
   printf -- 'Intro sentence.\n\n---\nfirst field line\nsecond field line\n---\n' > "$FILE"
   run "$SCRIPT" "$FILE"

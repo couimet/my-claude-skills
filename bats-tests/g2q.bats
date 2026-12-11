@@ -135,7 +135,7 @@ load test_helper
 }
 
 @test "answers-ready skill: names the identity as the match rule" {
-  grep -q "grill identity on the wave file's first line" "$PROJECT_ROOT/skills/answers-ready/SKILL.md"
+  grep -q "wave's identity line names the grill's first wave" "$PROJECT_ROOT/skills/answers-ready/SKILL.md"
 }
 
 @test "g2q skill: the resume takes the newest wave from the caller" {

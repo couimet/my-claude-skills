@@ -489,13 +489,56 @@ _wave_gid() {
   [ -z "$output" ]
 }
 
-@test "find-pending-stub: a side with no identity still matches by sequence" {
+@test "find-pending-stub: two legacy files with no identity match by sequence" {
   _wave "20261208-090000-001-plan-wave-1.txt" "A001: A"
-  _wave_gid "20261208-100000-001-plan-wave-2.txt" "20261208-090000-001" "A001: A"
+  _wave "20261208-100000-001-plan-wave-2.txt" "A001: A"
   _stub "notes/20261208-095000-001-stub.txt" "$QDIR/20261208-090000-001-plan-wave-1.txt"
   run "$STUB_SCRIPT" "$QDIR/20261208-100000-001-plan-wave-2.txt"
   [ "$status" -eq 0 ]
   [ "$output" = "$TEST_TEMP_DIR/notes/20261208-095000-001-stub.txt" ]
+}
+
+# ADR 007 defines the identity as the first wave's name. A legacy stub names
+# that unstamped first wave, so a resume stamped with that wave's name is the
+# one this stub waits on. The old rule rejected this pair because one side had
+# no identity line.
+@test "find-pending-stub: an identity that names the first wave matches its legacy stub" {
+  _wave "20261208-090000-001-plan-wave-1.txt" "A001: A"
+  _wave_gid "20261208-100000-001-plan-wave-2.txt" "20261208-090000-001-plan-wave-1" "A001: A"
+  _stub "notes/20261208-095000-001-stub.txt" "$QDIR/20261208-090000-001-plan-wave-1.txt"
+  run "$STUB_SCRIPT" "$QDIR/20261208-100000-001-plan-wave-2.txt"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$TEST_TEMP_DIR/notes/20261208-095000-001-stub.txt" ]
+}
+
+# The regression this rule exists for: a legacy stub names an unstamped first
+# wave, and a separate grill of the same topic emits a stamped wave 1. The old
+# rule matched by sequence and finalized the other grill's document.
+@test "find-pending-stub: a legacy stub does not match another grill's stamped wave" {
+  _wave "20261208-090000-001-plan-wave-1.txt" "A001: A"
+  _wave_gid "20261208-110000-001-plan-wave-1.txt" "20261208-110000-001" "A001: A"
+  _stub "notes/20261208-095000-001-stub.txt" "$QDIR/20261208-090000-001-plan-wave-1.txt"
+  run "$STUB_SCRIPT" "$QDIR/20261208-110000-001-plan-wave-1.txt"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "find-pending-stub: a banner with no tail prints nothing" {
+  _wave "20261208-100000-001-plan-wave-1.txt" "A001: A"
+  mkdir -p "$TEST_TEMP_DIR/notes"
+  printf 'Production of this plan awaits answers to the questions in %s\n' "$QDIR/20261208-100000-001-plan-wave-1.txt" > "$TEST_TEMP_DIR/notes/20261208-095000-001-stub.txt"
+  run "$STUB_SCRIPT" "$QDIR/20261208-100000-001-plan-wave-1.txt"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "find-pending-stub: a relative path in the banner prints nothing" {
+  _wave "20261208-100000-001-plan-wave-1.txt" "A001: A"
+  mkdir -p "$TEST_TEMP_DIR/notes"
+  printf 'Production of this plan awaits answers to the questions in notes/x.txt, which will affect the plan.\n' > "$TEST_TEMP_DIR/notes/20261208-095000-001-stub.txt"
+  run "$STUB_SCRIPT" "$QDIR/20261208-100000-001-plan-wave-1.txt"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
 }
 
 # A questions directory can be a symlink, while the writer still creates the
