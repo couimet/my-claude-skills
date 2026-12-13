@@ -12,7 +12,7 @@ Explains the hook mechanism that lets projects extend global skills with project
 
 ## How It Works
 
-Some skills include hook points — prose references to a companion skill that a project can optionally define. When the parent skill runs, Claude Code resolves the hook reference across all skill directories. If the project has the hook skill, its requirements are incorporated. If not, the vanilla skill runs unchanged.
+Some skills include hook points — prose references to a companion skill that a project can optionally define. When the parent skill runs, Claude Code resolves the hook reference across all skill directories. A plugin supplies its hook as `/<plugin-name>:<parent-skill>-hook`. If the project has the hook skill, its requirements are incorporated. If not, the vanilla skill runs unchanged.
 
 ## Convention
 
@@ -66,4 +66,4 @@ A project without this file gets the vanilla `/start-issue` behavior with no cha
 
 ## Design Rationale
 
-The full architecture decision record is at [`docs/ADR/001-skill-extension-hooks.md`](../../docs/ADR/001-skill-extension-hooks.md). It covers the problem, the resolution mechanism, why add-requirements-only was chosen, and why alternatives (same-name overrides, CLAUDE.md instructions, behavior-replacement hooks) were rejected.
+The full architecture decision record is at [`docs/ADR/001-skill-extension-hooks.md`](../../docs/ADR/001-skill-extension-hooks.md). It covers the problem, the resolution mechanism, and why the alternatives were rejected.

@@ -114,7 +114,7 @@ git status
 - If formatting makes changes → prepare a commit
 - If tests fail → investigate and fix before proceeding
 - If uncommitted changes exist → notify user
-- **Check for hooks**: if a `/finish-issue-hook` skill exists in any skill directory (enterprise, personal, project, or plugin), it is loaded as additional context automatically. Read it and incorporate whatever it specifies. If no such skill exists, continue with the vanilla workflow. See `/skill-hooks` for the full extension mechanism.
+- **Check for hooks**: if a `/finish-issue-hook` skill exists in the enterprise, personal, or project skill directory, or an enabled plugin supplies `/<plugin-name>:finish-issue-hook`, it is loaded as additional context automatically. Read it and incorporate whatever it specifies. If no such skill exists, continue with the vanilla workflow. See `/skill-hooks` for the full extension mechanism.
 
 ## Step 3: Documentation Review
 

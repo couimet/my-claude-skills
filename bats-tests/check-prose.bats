@@ -215,6 +215,30 @@ teardown() {
   [ -z "$output" ]
 }
 
+# A bare code reference is the form /prose-style Rule 2 requires, so a flagged
+# word inside its path is not a finding. The prose beside it still is. The token
+# covers a single line, a range, and a character-precision anchor.
+@test "check-prose: P006 ignores a flagged word inside a bare code reference" {
+  printf '# Title\n\nSee src/robust-parser.ts#L42-L50 for the change.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "check-prose: P006 still flags a flagged word beside a bare code reference" {
+  printf '# Title\n\nSee src/a.ts#L42 for the robust fix.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"P006"* ]] || false
+}
+
+@test "check-prose: P008 ignores a self-correction phrase inside a bare code reference" {
+  printf '# Title\n\nSee src/hmm.ts#L8C12 for the change.\n' > "$FILE"
+  run "$SCRIPT" "$FILE"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
 # The identity line /question-format defines is machine data, so no rule reads
 # it. Its value is a filename, which can hold a flagged word and characters the
 # writer cannot change. Without the exemption this file reports lines 1 and 2.

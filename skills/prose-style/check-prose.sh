@@ -30,6 +30,9 @@
 #         path can hold any of the three and every URL must stay unchanged.
 #         An inline code span is stripped too, because a command is not prose
 #         and its text must stay as the writer typed it.
+#         A bare code reference such as src/parser.ts#L42 is stripped for the
+#         same reason: /prose-style Rule 2 requires the bare form, so a
+#         flagged word inside its path would be a finding nobody can avoid.
 #
 # A front-matter line `prose-check: skip` suppresses every finding below the
 # block. /draft-issue writes the field when it imports a file, because the
@@ -228,10 +231,15 @@ while IFS= read -r line || [ -n "$line" ]; do
   # text the writer must keep as it is, so a flagged word inside it is not a
   # finding. P002 still reads the whole line, because a code reference is
   # exactly what it looks for.
+  # A bare code reference with a line anchor is last. It covers a single line,
+  # a range such as #L42-L50, and a character-precision anchor such as #L42C10.
+  # /prose-style Rule 2 requires this bare form, and a path can hold a flagged
+  # word, so a finding there would be one the writer cannot remove.
   prose_text=$(printf '%s' "$line" | sed -E -e 's#"[[:space:]]*https?://[^"[:space:]]*"##g' -e "s#'[[:space:]]*https?://[^'[:space:]]*'##g")
   prose_text=$(printf '%s' "$prose_text" | sed -E 's#https?://[^[:space:]<>"'\''`)]*##g')
   # shellcheck disable=SC2016 # the backticks are the literal being matched
   prose_text=$(printf '%s' "$prose_text" | sed -E 's/`+[^`]*`+//g')
+  prose_text=$(printf '%s' "$prose_text" | sed -E 's/[A-Za-z0-9_./-]+\.[A-Za-z0-9]+#L[0-9]+[A-Za-z0-9-]*//g')
   if printf '%s' "$prose_text" | grep -qiE '\b(in order to|due to the fact that|seamless|robust)\b'; then
     report "$lineno" "P006" "filler or marketing phrase; use a plain word"
   fi

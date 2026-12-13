@@ -83,7 +83,7 @@ Before creating the scratchpad, assess if the feedback is clear enough to act on
 
 ## Step 5: Create Implementation Working Document
 
-**Check for hooks.** If a `/tackle-pr-comment-hook` skill exists in any skill directory (enterprise, personal, project, or plugin), read it and apply its instructions to the working document. Otherwise continue with the vanilla plan. See `/skill-hooks` for the full extension mechanism.
+**Check for hooks.** If a `/tackle-pr-comment-hook` skill exists in the enterprise, personal, or project skill directory, or an enabled plugin supplies `/<plugin-name>:tackle-pr-comment-hook`, read it and apply its instructions to the working document. Otherwise continue with the vanilla plan. See `/skill-hooks` for the full extension mechanism.
 
 Before drafting, restate the rules that apply to this document: hard-wrap and reference rules from `/prose-style`, and the Output Anchors block below. Then re-read the comment thread, the linked code, and any files explored in Step 3. Decide ACCEPT or IGNORE on each feedback item with the actual code in mind. The analysis is the highest-leverage artifact this skill produces.
 
