@@ -44,9 +44,10 @@ _wave() {
   grep -q "user-invocable: true" "$SKILL"
 }
 
-@test "answers-ready: allowed-tools cover both scripts it calls" {
+@test "answers-ready: allowed-tools cover every script it calls" {
   grep "^allowed-tools:" "$SKILL" | grep -q 'Bash(\*/skills/question/extract-answers.sh \*)'
   grep "^allowed-tools:" "$SKILL" | grep -q 'Bash(\*/skills/answers-ready/find-waves.sh \*)'
+  grep "^allowed-tools:" "$SKILL" | grep -q 'Bash(\*/skills/answers-ready/find-pending-stub.sh \*)'
 }
 
 @test "answers-ready: forbids reading the wave file in full" {
@@ -54,12 +55,18 @@ _wave() {
 }
 
 # This skill owns the whole acknowledgment contract: both file kinds, the
-# routing between them, and the finalize procedure its callers delegate. That
+# routing between them, the finalize procedure its callers delegate, and the
+# lookup that ties an answered wave to its pending stub by grill identity. That
 # earns more bytes than a skill that only reads one file, and it still reads
-# less than the copies its callers used to carry. Keep the ceiling in sight:
-# a rule that belongs to a caller does not belong here.
+# less than the copies its callers used to carry. Keep the ceiling in sight: a
+# rule that belongs to a caller does not belong here.
 @test "answers-ready: stays small, since a SKILL.md costs context on every invoke" {
-  [ "$(wc -c < "$SKILL")" -lt 5600 ]
+  [ "$(wc -c < "$SKILL")" -lt 4850 ]
+}
+
+@test "answers-ready: the finalize procedure lives in finalize-stub.md" {
+  grep -q "Check the extractor's output before anything else" "$PROJECT_ROOT/skills/answers-ready/finalize-stub.md"
+  grep -q "finalize-stub.md" "$SKILL"
 }
 
 # =============================================================
@@ -370,6 +377,183 @@ Nothing to acknowledge here."
 @test "classify-ack: --help exits 0" {
   run "$CLASSIFY" --help
   [ "$status" -eq 0 ]
+}
+
+# =============================================================
+# find-pending-stub.sh: an answered wave names its stub
+# =============================================================
+#
+# The finalize procedure runs for a pending stub, but the user sends the wave
+# path from the paste-back block, and a wave path is not a stub. This script
+# supplies the missing link: the stub's banner names a questions file, and the
+# sequence of that path ties the stub to every wave of the same grill.
+
+STUB_SCRIPT="$PROJECT_ROOT/skills/answers-ready/find-pending-stub.sh"
+
+# _stub <relative path> <questions path the banner names> — write a pending
+# stub whose banner opens line 1.
+_stub() {
+  mkdir -p "$TEST_TEMP_DIR/$(dirname "$1")"
+  printf 'Production of this plan awaits answers to the questions in %s, which will affect the plan.\n\n# Stub\n' "$2" > "$TEST_TEMP_DIR/$1"
+}
+
+# _wave_gid <filename> <grill identity> <answer-line> — write a wave file
+# carrying the identity line /question-format defines.
+_wave_gid() {
+  printf '<!-- grill: %s -->\n# Wave\n\n## Q001: Why?\n\nOptions:\nA) A thing - a tradeoff\n\n%s\n</A001>\n' "$2" "$3" > "$QDIR/$1"
+}
+
+@test "find-pending-stub: a later wave of the sequence prints the stub" {
+  _wave "20261208-090000-001-plan-wave-1.txt" "A001: A"
+  _wave "20261208-100000-001-plan-wave-2.txt" "A001: B"
+  _stub "notes/20261208-095000-001-stub.txt" "$QDIR/20261208-090000-001-plan-wave-1.txt"
+  run "$STUB_SCRIPT" "$QDIR/20261208-100000-001-plan-wave-2.txt"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$TEST_TEMP_DIR/notes/20261208-095000-001-stub.txt" ]
+}
+
+@test "find-pending-stub: a stub in the scratchpads folder is found" {
+  _wave "20261208-100000-001-plan-wave-1.txt" "A001: A"
+  _stub "scratchpads/20261208-095000-001-stub.md" "$QDIR/20261208-100000-001-plan-wave-1.txt"
+  run "$STUB_SCRIPT" "$QDIR/20261208-100000-001-plan-wave-1.txt"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$TEST_TEMP_DIR/scratchpads/20261208-095000-001-stub.md" ]
+}
+
+@test "find-pending-stub: a stub of another sequence prints nothing" {
+  _wave "20261208-100000-001-plan-wave-1.txt" "A001: A"
+  _stub "notes/20261208-095000-001-stub.txt" "$QDIR/20261208-090000-001-other-wave-1.txt"
+  run "$STUB_SCRIPT" "$QDIR/20261208-100000-001-plan-wave-1.txt"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "find-pending-stub: a terminal wave still prints the stub" {
+  printf '# Wave 3\n\nRetired:\n\n- Which one? - A004 settled it.\n' > "$QDIR/20261208-110000-001-plan-wave-3.txt"
+  _stub "notes/20261208-095000-001-stub.txt" "$QDIR/20261208-090000-001-plan-wave-1.txt"
+  run "$STUB_SCRIPT" "$QDIR/20261208-110000-001-plan-wave-3.txt"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$TEST_TEMP_DIR/notes/20261208-095000-001-stub.txt" ]
+}
+
+@test "find-pending-stub: a banner that does not open the file prints nothing" {
+  _wave "20261208-100000-001-plan-wave-1.txt" "A001: A"
+  mkdir -p "$TEST_TEMP_DIR/notes"
+  printf '# Stub\n\nProduction of this plan awaits answers to the questions in %s, which will affect the plan.\n' "$QDIR/20261208-100000-001-plan-wave-1.txt" > "$TEST_TEMP_DIR/notes/20261208-095000-001-stub.txt"
+  run "$STUB_SCRIPT" "$QDIR/20261208-100000-001-plan-wave-1.txt"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "find-pending-stub: a questions file is not a candidate, even with the banner" {
+  _wave "20261208-100000-001-plan-wave-1.txt" "A001: A"
+  printf 'Production of this plan awaits answers to the questions in %s, which will affect the plan.\n' "$QDIR/20261208-100000-001-plan-wave-1.txt" > "$QDIR/20261208-090000-001-plan-wave-1.txt"
+  run "$STUB_SCRIPT" "$QDIR/20261208-100000-001-plan-wave-1.txt"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "find-pending-stub: two documents of the sequence print one line each" {
+  _wave "20261208-100000-001-plan-wave-1.txt" "A001: A"
+  _stub "notes/20261208-095000-001-stub.txt" "$QDIR/20261208-100000-001-plan-wave-1.txt"
+  _stub "scratchpads/20261208-095500-001-stub.md" "$QDIR/20261208-100000-001-plan-wave-1.txt"
+  run "$STUB_SCRIPT" "$QDIR/20261208-100000-001-plan-wave-1.txt"
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 2 ]
+}
+
+@test "find-pending-stub: F001 with two arguments, F002 on none or a missing file" {
+  run "$STUB_SCRIPT" "$QDIR/a.txt" "$QDIR/b.txt"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"F001"* ]] || false
+  run "$STUB_SCRIPT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"F002"* ]] || false
+  run "$STUB_SCRIPT" "$QDIR/nope.txt"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"F002"* ]] || false
+}
+
+# The sequence key strips the timestamp, so two grills of one topic share it.
+# The identity line separates them: only the grill the stub names answers it.
+@test "find-pending-stub: a stub matches only the grill that owns it" {
+  _wave_gid "20261208-090000-001-plan-wave-1.txt" "20261208-090000-001" "A001: A"
+  _wave_gid "20261208-100000-001-plan-wave-2.txt" "20261208-090000-001" "A001: A"
+  _wave_gid "20261208-110000-001-plan-wave-1.txt" "20261208-110000-001" "A001: A"
+  _stub "notes/20261208-095000-001-stub.txt" "$QDIR/20261208-090000-001-plan-wave-1.txt"
+  run "$STUB_SCRIPT" "$QDIR/20261208-100000-001-plan-wave-2.txt"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$TEST_TEMP_DIR/notes/20261208-095000-001-stub.txt" ]
+  run "$STUB_SCRIPT" "$QDIR/20261208-110000-001-plan-wave-1.txt"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "find-pending-stub: two legacy files with no identity match by sequence" {
+  _wave "20261208-090000-001-plan-wave-1.txt" "A001: A"
+  _wave "20261208-100000-001-plan-wave-2.txt" "A001: A"
+  _stub "notes/20261208-095000-001-stub.txt" "$QDIR/20261208-090000-001-plan-wave-1.txt"
+  run "$STUB_SCRIPT" "$QDIR/20261208-100000-001-plan-wave-2.txt"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$TEST_TEMP_DIR/notes/20261208-095000-001-stub.txt" ]
+}
+
+# ADR 007 defines the identity as the first wave's name. A legacy stub names
+# that unstamped first wave, so a resume stamped with that wave's name is the
+# one this stub waits on. The old rule rejected this pair because one side had
+# no identity line.
+@test "find-pending-stub: an identity that names the first wave matches its legacy stub" {
+  _wave "20261208-090000-001-plan-wave-1.txt" "A001: A"
+  _wave_gid "20261208-100000-001-plan-wave-2.txt" "20261208-090000-001-plan-wave-1" "A001: A"
+  _stub "notes/20261208-095000-001-stub.txt" "$QDIR/20261208-090000-001-plan-wave-1.txt"
+  run "$STUB_SCRIPT" "$QDIR/20261208-100000-001-plan-wave-2.txt"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$TEST_TEMP_DIR/notes/20261208-095000-001-stub.txt" ]
+}
+
+# The regression this rule exists for: a legacy stub names an unstamped first
+# wave, and a separate grill of the same topic emits a stamped wave 1. The old
+# rule matched by sequence and finalized the other grill's document.
+@test "find-pending-stub: a legacy stub does not match another grill's stamped wave" {
+  _wave "20261208-090000-001-plan-wave-1.txt" "A001: A"
+  _wave_gid "20261208-110000-001-plan-wave-1.txt" "20261208-110000-001" "A001: A"
+  _stub "notes/20261208-095000-001-stub.txt" "$QDIR/20261208-090000-001-plan-wave-1.txt"
+  run "$STUB_SCRIPT" "$QDIR/20261208-110000-001-plan-wave-1.txt"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "find-pending-stub: a banner with no tail prints nothing" {
+  _wave "20261208-100000-001-plan-wave-1.txt" "A001: A"
+  mkdir -p "$TEST_TEMP_DIR/notes"
+  printf 'Production of this plan awaits answers to the questions in %s\n' "$QDIR/20261208-100000-001-plan-wave-1.txt" > "$TEST_TEMP_DIR/notes/20261208-095000-001-stub.txt"
+  run "$STUB_SCRIPT" "$QDIR/20261208-100000-001-plan-wave-1.txt"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "find-pending-stub: a relative path in the banner prints nothing" {
+  _wave "20261208-100000-001-plan-wave-1.txt" "A001: A"
+  mkdir -p "$TEST_TEMP_DIR/notes"
+  printf 'Production of this plan awaits answers to the questions in notes/x.txt, which will affect the plan.\n' > "$TEST_TEMP_DIR/notes/20261208-095000-001-stub.txt"
+  run "$STUB_SCRIPT" "$QDIR/20261208-100000-001-plan-wave-1.txt"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+# A questions directory can be a symlink, while the writer still creates the
+# other type directories under the logical work folder. The scan follows the
+# logical folder, so the stub in notes/ stays visible.
+@test "find-pending-stub: a stub in a sibling type directory is found through a questions symlink" {
+  local work="$TEST_TEMP_DIR/work" storage="$TEST_TEMP_DIR/storage"
+  mkdir -p "$storage/questions" "$work/notes"
+  ln -s "$storage/questions" "$work/questions"
+  printf '<!-- grill: 20261208-090000-001 -->\n# Wave\n' > "$storage/questions/20261208-090000-001-plan-wave-1.txt"
+  printf 'Production of this plan awaits answers to the questions in %s, which will affect the plan.\n\n# Stub\n' "$work/questions/20261208-090000-001-plan-wave-1.txt" > "$work/notes/20261208-095000-001-stub.txt"
+  run "$STUB_SCRIPT" "$work/questions/20261208-090000-001-plan-wave-1.txt"
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" -eq 1 ]
+  [[ "$output" == *"/work/notes/20261208-095000-001-stub.txt" ]] || false
 }
 
 # =============================================================

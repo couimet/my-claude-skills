@@ -10,6 +10,21 @@ Entries are organized using [Keep a Changelog](https://keepachangelog.com/) cate
 
 Contributors are encouraged to add a changelog entry with their PR, but it's not required. CI will nudge you with a non-blocking reminder if CHANGELOG.md wasn't modified.
 
+## 2026.12.02
+
+### Changed
+
+- `/g2q` resolves each wave-file path itself instead of loading `/question` for `--format-only`, which removes a skill load from every grill ([issues/297](https://github.com/couimet/my-claude-skills/issues/297))
+- `/commit-msg` reads `git diff --stat` and `git diff --cached --stat` first and reads one full diff at most. It writes no file when the tree has no changes or when the chosen diff is empty, and it reads a combined diff on a branch that has no HEAD commit yet ([issues/297](https://github.com/couimet/my-claude-skills/issues/297))
+- `/finish-issue` reads the log, the stat, the plan, and the breadcrumbs first. It reads a targeted diff only for a file those sources do not explain or for a behavioral claim they do not show. It uses one report template for both branch modes ([issues/297](https://github.com/couimet/my-claude-skills/issues/297))
+- `/answers-ready` finds the pending stub that belongs to an answered wave, so an answer to any wave of a grill still finalizes the working document. Every wave carries its grill identity on the first line, and the identity names the grill's first wave. A stub whose banner names that wave therefore matches even when the wave carries no identity line, and a pending stub never matches another grill of the same topic. A pending stub carries a shape marker, so a finalized `--scratchpad` plan keeps its step block, its `pending` statuses, and `finish_issue_on_complete: true`. It loads `finalize-stub.md` only when that stub exists, so the common path reads less ([issues/297](https://github.com/couimet/my-claude-skills/issues/297))
+- `/concise-output` and its `/asd-ste100` wiring are removed, because the Simplified Technical English rule now lives in the global configuration. `/prose-style` keeps one rule: keep every fact, every hedge, every code block, and every URL when you tighten the prose ([issues/297](https://github.com/couimet/my-claude-skills/issues/297))
+- The descriptions of seven foundation skills are shorter and state only the trigger, which lowers the cost every session pays ([issues/297](https://github.com/couimet/my-claude-skills/issues/297))
+- `/file-placement` no longer routes permanent documentation to `docs/`. It routes a skill's working files only, so a skill never picks a documentation folder for another project ([issues/297](https://github.com/couimet/my-claude-skills/issues/297))
+- `check-prose.sh` adds three codes: P006 for a filler or marketing phrase, P007 for an em dash, and P008 for a mid-stream self-correction phrase. A URL and an inline code span are exempt, because the writer must keep both unchanged. A `prose-check: skip` front-matter line suppresses every finding below the block, and `/draft-issue` writes it on an import so the imported body stays verbatim. The writing skills no longer point at `/pre-write`, which stays an auto-consulted foundation skill ([issues/297](https://github.com/couimet/my-claude-skills/issues/297))
+- `/tackle-pr-comment` gains a `tackle-pr-comment-hook` point, so a project can add its own analysis rules. The hook check resolves across every skill directory, not only the project's. The repository rule about new CHANGELOG entries moves out of the portable skill ([issues/297](https://github.com/couimet/my-claude-skills/issues/297))
+- The `/question-format` rationale moves to ADR 007, and the skill keeps every rule ([issues/297](https://github.com/couimet/my-claude-skills/issues/297))
+
 ## 2026.11.18
 
 ### Added

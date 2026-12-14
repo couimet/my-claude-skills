@@ -102,6 +102,31 @@ load test_helper
 }
 
 # =============================================================
+# tackle-pr-comment hook reference
+# =============================================================
+
+@test "tackle-pr-comment skill: references /tackle-pr-comment-hook" {
+  grep -q "/tackle-pr-comment-hook" "$PROJECT_ROOT/skills/tackle-pr-comment/SKILL.md"
+}
+
+@test "tackle-pr-comment skill: hook reference appears in Step 5" {
+  STEP5_LINE=$(grep -n "^## Step 5: Create Implementation Working Document" "$PROJECT_ROOT/skills/tackle-pr-comment/SKILL.md" | cut -d: -f1)
+  STEP6_LINE=$(grep -n "^## Step 6: Report and Stop" "$PROJECT_ROOT/skills/tackle-pr-comment/SKILL.md" | cut -d: -f1)
+  HOOK_LINE=$(grep -n "/tackle-pr-comment-hook" "$PROJECT_ROOT/skills/tackle-pr-comment/SKILL.md" | head -1 | cut -d: -f1)
+
+  [ "$HOOK_LINE" -gt "$STEP5_LINE" ]
+  [ "$HOOK_LINE" -lt "$STEP6_LINE" ]
+}
+
+@test "skill-hooks: the table names tackle-pr-comment-hook" {
+  grep -q "tackle-pr-comment-hook" "$PROJECT_ROOT/skills/skill-hooks/SKILL.md"
+}
+
+@test "ADR 001: the hook table names tackle-pr-comment-hook" {
+  grep -q "tackle-pr-comment-hook" "$PROJECT_ROOT/docs/ADR/001-skill-extension-hooks.md"
+}
+
+# =============================================================
 # Cross-reference consistency
 # =============================================================
 

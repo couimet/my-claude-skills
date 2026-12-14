@@ -25,7 +25,7 @@ load test_helper
 # target-path.sh folds the gitignore check in itself, so the chain that used to
 # require an ensure-gitignore entry here is gone. A caller that writes a working
 # file needs the path helper and nothing else.
-@test "g2q: allowed-tools cover the /question transitive chain" {
+@test "g2q: allowed-tools cover the path helper it calls" {
   grep "^allowed-tools:" "$PROJECT_ROOT/skills/g2q/SKILL.md" | grep -q 'Bash(\*/skills/issue-context/target-path.sh \*)'
   ! grep "^allowed-tools:" "$PROJECT_ROOT/skills/g2q/SKILL.md" | grep -q 'ensure-gitignore'
 }
@@ -101,7 +101,7 @@ load test_helper
 # what differs, so the shared phrasing is asserted there and the callers are
 # asserted to delegate.
 @test "answers-ready: Step 4 re-grills the stub outline plus collected answers" {
-  grep -q "using the stub's outline plus every answer collected so far" "$PROJECT_ROOT/skills/answers-ready/SKILL.md"
+  grep -q "using the stub's outline plus every answer collected so far" "$PROJECT_ROOT/skills/answers-ready/finalize-stub.md"
 }
 
 @test "both consumers delegate finalizing to /answers-ready" {
@@ -109,6 +109,37 @@ load test_helper
     grep -q '`/answers-ready` owns this procedure' "$PROJECT_ROOT/skills/$f/SKILL.md"
     grep -q "stub's outline plus every answer collected so far" "$PROJECT_ROOT/skills/$f/SKILL.md"
   done
+}
+
+# =============================================================
+# The grill identity
+# =============================================================
+#
+# The sequence key strips the timestamp, so two grills of one topic share it.
+# /question-format defines an identity line, /g2q writes it on every wave, and
+# /answers-ready matches a pending stub on it.
+
+@test "question-format skill: the template carries the grill identity line" {
+  grep -q '^<!-- grill: <identity> -->$' "$PROJECT_ROOT/skills/question-format/SKILL.md"
+  grep -q "The first line is the grill identity" "$PROJECT_ROOT/skills/question-format/SKILL.md"
+}
+
+@test "g2q skill: writes the identity on a first pass and copies it on a resume" {
+  grep -q -- '--stamp "<path>" --from "<previous wave>"' "$PROJECT_ROOT/skills/g2q/SKILL.md"
+  grep -q -- 'extract-answers.sh --next-number "<previous wave>"' "$PROJECT_ROOT/skills/g2q/SKILL.md"
+}
+
+@test "g2q skill: states no working-file naming format" {
+  run grep -q "YYYYMMDD-HHMMSS" "$PROJECT_ROOT/skills/g2q/SKILL.md"
+  [ "$status" -ne 0 ]
+}
+
+@test "answers-ready skill: names the identity as the match rule" {
+  grep -q "wave's identity line names the grill's first wave" "$PROJECT_ROOT/skills/answers-ready/SKILL.md"
+}
+
+@test "g2q skill: the resume takes the newest wave from the caller" {
+  grep -q "the caller names the newest wave file of the grill" "$PROJECT_ROOT/skills/g2q/SKILL.md"
 }
 
 # =============================================================
@@ -140,8 +171,9 @@ load test_helper
   grep -q "/g2q.*single source of trigger truth" "$PROJECT_ROOT/skills/tackle-pr-comment/SKILL.md"
 }
 
-@test "g2q skill: creates the questions file via /question --format-only" {
-  grep -q "/question --format-only" "$PROJECT_ROOT/skills/g2q/SKILL.md"
+@test "g2q skill: resolves its own wave-file path, not through /question --format-only" {
+  grep -q 'target-path.sh --type questions' "$PROJECT_ROOT/skills/g2q/SKILL.md"
+  ! grep -q "/question --format-only" "$PROJECT_ROOT/skills/g2q/SKILL.md"
 }
 
 @test "g2q skill: emits a wave file whenever the run's state changes" {
@@ -175,8 +207,8 @@ load test_helper
 }
 
 @test "answers-ready: a paused grill drains its waves before finalizing" {
-  grep -q 're-running `/g2q`' "$PROJECT_ROOT/skills/answers-ready/SKILL.md"
-  grep -q "stays pending through the pause" "$PROJECT_ROOT/skills/answers-ready/SKILL.md"
+  grep -q 're-running `/g2q`' "$PROJECT_ROOT/skills/answers-ready/finalize-stub.md"
+  grep -q "stays pending through the pause" "$PROJECT_ROOT/skills/answers-ready/finalize-stub.md"
 }
 
 @test "question skill: delegation relay states no questions without a filepath" {

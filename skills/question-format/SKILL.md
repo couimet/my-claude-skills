@@ -13,6 +13,8 @@ The single home for the questions-file format. `/question` resolves paths and re
 ## Template
 
 ```text
+<!-- grill: <identity> -->
+
 # Question Topic
 
 ## Q001: <clear, specific question ending with ?>
@@ -58,6 +60,8 @@ When you have answered every question above, send this to Claude:
 
 ## Structure rules
 
+**The first line is the grill identity**, `<!-- grill: <identity> -->`, written by `extract-answers.sh --stamp`, which copies the value of the wave a resume continues. One grill keeps one value across its waves, and no reader parses it.
+
 Every question carries these fields, in this order:
 
 1. **Heading**: `## QNNN:` using `Q001`, `Q002`, for cross-referencing
@@ -72,33 +76,35 @@ Reference questions as `Q001` and answers as `A001`, inside the file and from ot
 
 ## The answer region
 
-An answer runs from its `ANNN:` opener to its `</ANNN>` closer, and everything between belongs to the user, for as many paragraphs as the reasoning needs.
+An answer runs from its `ANNN:` opener to its `</ANNN>` closer, and everything between belongs to the user.
 
-**Always write the closer**, under every answer. The user never adds one. A closer required only for long answers is the dangerous form: a user writes three paragraphs, does not know a closer was needed, and a reader takes the first line and drops the rest without complaint.
+**Always write the closer**, under every answer, because a reader takes the first line and drops the rest of an unclosed answer without complaint. The user never adds one.
 
 **The opener carries the letter**, which keeps a short answer to one line of typing.
 
-**A closer counts only at column zero, alone on its line.** An indented or mid-line `</A001>` is answer content. The skills document this format, so an answer that quotes a closer while discussing it is a real case.
+**A closer counts only at column zero, alone on its line.** An indented or mid-line `</A001>` is answer content.
 
 ## Answer acknowledgment
 
 `[RECOMMENDED]` marks an answer prefilled by Claude and not yet reviewed. The user clears it to acknowledge: `A001: [RECOMMENDED] A` unreviewed, `A001: A` acknowledged, `A001: B; switched because...` changed. A reason after several letters starts with `;`, as in `A001: A, C; because...`, because other text there can be one more letter: the extractor stops on it with X008.
 
-**The gate is hard.** A consumer refuses to fold answers while any marker stands, and names the questions still carrying one. A standing marker never means acceptance, and no signal from the user overrides it. Cleared markers are themselves the completion signal, so the format carries no separate ready-state field that could disagree with them.
+**The gate is hard.** A consumer refuses to fold answers while any marker stands, and names the questions still carrying one. A standing marker never means acceptance, and no signal from the user overrides it. Cleared markers are the completion signal, so the format carries no separate ready-state field.
 
-**A marker counts only in an answer-opener position**, `^A[0-9]{3}: *[RECOMMENDED]`. The token in prose is discussion of the convention, not an unanswered question. Same reasoning as the closer rule.
+**A marker counts only in an answer-opener position**, `^A[0-9]{3}: *[RECOMMENDED]`. The token in prose is discussion, not an unanswered question.
 
 ## Wave emissions, Held and Retired
 
-A `/g2q` pass emits its questions in waves, each wave its own file, and a wave may carry a trailing section when it has content. Prior wave files are never edited, so the newest file is always the state.
+Waves are separate files, and prior files are never edited, so the newest file is always the state.
 
 A wave that holds questions closes with a `Held:` heading and one line per held question, naming the question and the answers it waits on. Held questions carry no number, so the sequence is recovered from the highest emitted number in the newest file.
 
-A wave whose just-answered predecessors made a still-open question moot closes with a `Retired:` heading and one `- <question> - <answer responsible>` line per retired question, the same shape as `Held:`. The section is scoped to that wave, so a retired question is explained rather than silently dropped. The extractor counts only the list items under the heading, so an inline `Retired: <question>` line counts as nothing.
+A wave whose just-answered predecessors made a still-open question moot closes with a `Retired:` heading and one `- <question> - <answer responsible>` line per retired question, the same shape as `Held:`. The section is scoped to that wave, so a retired question is explained rather than silently dropped. The extractor counts only the list items under the heading.
 
 A resume that retires the last held questions emits a terminal wave: a title and the `Retired:` section, with no question blocks, no `Held:` section, and no paste-back block, because no answer waits. The extractor reports it as `ACKNOWLEDGED: 0 of 0` with `RETIRED:` above zero, which the run reads as complete:
 
 ```text
+<!-- grill: <identity> -->
+
 # <topic> wave 3
 
 Retired:
@@ -111,9 +117,9 @@ Acknowledgment applies per wave. The user clears markers on the newest file, and
 
 ## The paste-back block
 
-Every questions file except a terminal wave closes with the block shown in the template, placed after the last answer's closer and before any `Held:` section. That is where the user's eye lands when the last answer is written, and it is bounded on both sides so a reader locates and skips it exactly.
+Every questions file except a terminal wave closes with the block shown in the template, placed after the last answer's closer and before any `Held:` section.
 
-The block names the skill rather than a shell command, because a file that carries an executable command trains a reader to run command strings that arrive through a file.
+The block names the skill rather than a shell command, so a file never trains a reader to run command strings.
 
 ## Reading answers back
 

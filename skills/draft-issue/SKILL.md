@@ -34,6 +34,7 @@ The front-matter field reference, shown commented, is what a scaffolded draft ca
 #   - <url-or-key>
 # jira-fields:               Jira fields set by display name, one per line
 #   Components: <name>
+# prose-check: skip          Keep the body verbatim; the prose checker skips it
 ---
 ```
 
@@ -69,7 +70,7 @@ Check whether `$ARGUMENTS` points to an existing file (any path, any extension o
 - Otherwise, if the file's first non-empty line is a `#` heading, that heading is the title and everything after it is the body.
 - Otherwise the first non-empty line is the title and everything after it is the body.
 
-For a file without front matter, insert the derived title and body under a fresh front-matter block in the standard shape. Preserve the imported body verbatim; do not reflow or rewrite the author's prose. Either way, continue to Step 3 and grill the imported content like any other draft.
+For a file without front matter, insert the derived title and body under a fresh front-matter block in the standard shape. Preserve the imported body verbatim; do not reflow or rewrite the author's prose. Either way, set `prose-check: skip` as an active field, because the body is the author's and the checker must not report it. Then continue to Step 3 and grill the imported content like any other draft.
 
 ## Step 3: Grill the Draft for Thoroughness
 
