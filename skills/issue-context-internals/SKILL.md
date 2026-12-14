@@ -1,6 +1,6 @@
 ---
 name: issue-context-internals
-version: 2026.11.18@1d06bc6
+version: 2026.12.02@ee48e91
 user-invocable: false
 description: Identifier, branch, folder, and settings contracts for the other issue-context scripts. Auto-consulted when one of them is called.
 allowed-tools: Bash(*/skills/issue-context/resolve-issue-id.sh *), Bash(*/skills/issue-context/branch-issue-id.sh *), Bash(*/skills/issue-context/get-issue-folder-path.sh *), Bash(*/skills/issue-context/render-branch-template.sh *), Bash(*/skills/issue-context/set-work-folder.sh *), Bash(*/skills/issue-context/work-folder-tier.sh *), Bash(*/skills/issue-context/tier-folders.sh *), Bash(*/skills/issue-context/folder-sessions.sh *)

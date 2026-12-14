@@ -1,6 +1,6 @@
 ---
 name: start-side-quest
-version: 2026.11.18@1d06bc6
+version: 2026.12.02@ee48e91
 description: Start a side-quest branch for orthogonal improvements discovered while working on an issue
 argument-hint: <description | path/to/file.ts#L10-L20> [--scratchpad]
 skill-kind: composite

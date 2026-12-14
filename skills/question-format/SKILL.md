@@ -1,6 +1,6 @@
 ---
 name: question-format
-version: 2026.11.18@1d06bc6
+version: 2026.12.02@ee48e91
 user-invocable: false
 description: The questions-file format - question block template, answer region and closer rules, the [RECOMMENDED] acknowledgment gate, wave emission with Held and Retired sections, and the paste-back block. Auto-consulted by any skill that writes or reads a questions file.
 allowed-tools:

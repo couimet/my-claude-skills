@@ -1,6 +1,6 @@
 ---
 name: skill-hooks
-version: 2026.11.18@1d06bc6
+version: 2026.12.02@ee48e91
 description: How a project customizes a global skill with a project-local {skill}-hook skill. Auto-consulted when adding an extension point.
 user-invocable: false
 allowed-tools:

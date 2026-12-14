@@ -38,7 +38,7 @@ set -euo pipefail
 # The stamped CalVer version of this checkout. The Stamp Skills workflow
 # replaces this value on each push to main, with the value it writes into the
 # version: field of each SKILL.md. Do not edit it by hand.
-VERSION="2026.11.18@1d06bc6"
+VERSION="2026.12.02@ee48e91"
 
 usage() {
   cat <<'EOF'

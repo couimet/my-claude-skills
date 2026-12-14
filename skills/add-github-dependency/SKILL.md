@@ -1,6 +1,6 @@
 ---
 name: add-github-dependency
-version: 2026.11.18@1d06bc6
+version: 2026.12.02@ee48e91
 description: Add a dependency relationship between GitHub issues using the native addBlockedBy mutation
 argument-hint: <blocked-by|is-blocking> <issue-url>
 user-invocable: true

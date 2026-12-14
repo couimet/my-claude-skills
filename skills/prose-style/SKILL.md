@@ -1,6 +1,6 @@
 ---
 name: prose-style
-version: 2026.11.18@1d06bc6
+version: 2026.12.02@ee48e91
 user-invocable: false
 description: 'Prose and reference rules for any skill that writes to a file: the hard-wrap rule, code-reference syntax, and GitHub-reference syntax. Auto-consulted when a skill produces file content.'
 allowed-tools: Bash(gh repo view *), Bash(*/skills/prose-style/check-prose.sh *)

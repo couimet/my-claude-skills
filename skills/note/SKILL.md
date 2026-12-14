@@ -1,6 +1,6 @@
 ---
 name: note
-version: 2026.11.18@1d06bc6
+version: 2026.12.02@ee48e91
 description: Capture a note, finding, or result in a new file under .claude-work/. Lightweight alternative to /scratchpad
 argument-hint: <description>
 allowed-tools: Read, Write, Bash(*/skills/issue-context/target-path.sh *), Bash(*/skills/prose-style/check-prose.sh *)

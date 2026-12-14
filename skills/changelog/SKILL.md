@@ -1,6 +1,6 @@
 ---
 name: changelog
-version: 2026.11.18@1d06bc6
+version: 2026.12.02@ee48e91
 description: Create or update CHANGELOG entries with tone guardrails, thematic grouping, and implementation-detail leak detection.
 argument-hint: <description>
 allowed-tools: Read, Edit, Bash(git log *), Bash(git diff *), Bash(git branch --show-current), AskUserQuestion

@@ -1,6 +1,6 @@
 ---
 name: issue-context
-version: 2026.11.18@1d06bc6
+version: 2026.12.02@ee48e91
 user-invocable: false
 description: Path contract for target-path.sh and claude-work-root.sh. Auto-consulted when resolving a working-file path.
 allowed-tools: Bash(*/skills/issue-context/target-path.sh *), Bash(*/skills/issue-context/claude-work-root.sh *)

@@ -1,6 +1,6 @@
 ---
 name: file-placement
-version: 2026.11.18@1d06bc6
+version: 2026.12.02@ee48e91
 user-invocable: false
 description: Where a skill's new working file goes, a .claude-work/ subdirectory per file type. Auto-consulted when deciding a new file's location.
 ---

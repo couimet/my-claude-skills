@@ -1,6 +1,6 @@
 ---
 name: pre-write
-version: 2026.11.18@1d06bc6
+version: 2026.12.02@ee48e91
 description: Think-before-writing rule. Auto-consulted before a skill writes file content.
 user-invocable: false
 allowed-tools:

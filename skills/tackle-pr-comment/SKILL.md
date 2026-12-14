@@ -1,6 +1,6 @@
 ---
 name: tackle-pr-comment
-version: 2026.11.18@1d06bc6
+version: 2026.12.02@ee48e91
 description: Tackle a PR comment - analyze feedback, explore code, and create implementation working document
 argument-hint: <pr-comment-url> [--scratchpad]
 skill-kind: composite

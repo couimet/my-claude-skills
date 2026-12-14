@@ -1,6 +1,6 @@
 ---
 name: ensure-gitignore
-version: 2026.11.18@1d06bc6
+version: 2026.12.02@ee48e91
 user-invocable: false
 description: Checks and appends the .claude-work/ sentinel to .gitignore in one Bash call. Auto-consulted before a working file is created.
 allowed-tools: Bash(*/skills/ensure-gitignore/ensure-gitignore.sh *)

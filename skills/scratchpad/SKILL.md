@@ -1,6 +1,6 @@
 ---
 name: scratchpad
-version: 2026.11.18@1d06bc6
+version: 2026.12.02@ee48e91
 description: "Create a working document in .claude-work/scratchpads/: implementation plans, PR descriptions, analysis notes, architecture decisions, issue drafts."
 argument-hint: <description>
 allowed-tools: Read, Write, Glob, Bash(*/skills/issue-context/target-path.sh *), Bash(*/skills/question/extract-answers.sh *), Bash(*/skills/prose-style/check-prose.sh *)

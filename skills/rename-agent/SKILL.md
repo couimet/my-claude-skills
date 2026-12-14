@@ -1,6 +1,6 @@
 ---
 name: rename-agent
-version: 2026.11.18@1d06bc6
+version: 2026.12.02@ee48e91
 description: Give this session its folder name, or another name, at the next prompt. It renames only this session.
 argument-hint: '[name]'
 allowed-tools: Bash(*/skills/issue-context/rename-agent.sh *)
