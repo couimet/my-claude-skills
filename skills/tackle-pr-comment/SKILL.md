@@ -4,7 +4,7 @@ version: 2026.12.02@ee48e91
 description: Tackle a PR comment - analyze feedback, explore code, and create implementation working document
 argument-hint: <pr-comment-url> [--scratchpad]
 skill-kind: composite
-allowed-tools: Read, Glob, Grep, Write, AskUserQuestion, Bash(*/skills/issue-context/branch-issue-id.sh *), Bash(git diff *), Bash(git hash-object *), Bash(*/skills/commit-msg/commit-scope.sh *), Bash(gh api repos/*/*/pulls/*/reviews/*), Bash(gh api repos/*/*/pulls/comments/*), Bash(gh api repos/*/*/issues/comments/*), Bash(gh api repos/*/*/pulls/*/comments*), Bash(gh api repos/*/*/issues/*/comments*), Bash(mkdir -p *), Bash(date *), Bash(*/skills/issue-context/target-path.sh *), Bash(*/skills/issue-context/get-issue-folder-path.sh *), Bash(*/skills/issue-context/claude-work-root.sh *), Bash(*/skills/question/extract-answers.sh *), Bash(*/skills/answers-ready/find-waves.sh *), Bash(*/skills/prose-style/check-prose.sh *), Bash(*/skills/issue-context/skill-version.sh *), Bash(*/skills/answers-ready/classify-ack.sh *)
+allowed-tools: Read, Glob, Grep, Write, AskUserQuestion, Bash(*/skills/issue-context/branch-issue-id.sh *), Bash(git diff *), Bash(git hash-object *), Bash(make check *), Bash(*/skills/commit-msg/commit-scope.sh *), Bash(gh api repos/*/*/pulls/*/reviews/*), Bash(gh api repos/*/*/pulls/comments/*), Bash(gh api repos/*/*/issues/comments/*), Bash(gh api repos/*/*/pulls/*/comments*), Bash(gh api repos/*/*/issues/*/comments*), Bash(mkdir -p *), Bash(date *), Bash(*/skills/issue-context/target-path.sh *), Bash(*/skills/issue-context/get-issue-folder-path.sh *), Bash(*/skills/issue-context/claude-work-root.sh *), Bash(*/skills/question/extract-answers.sh *), Bash(*/skills/answers-ready/find-waves.sh *), Bash(*/skills/prose-style/check-prose.sh *), Bash(*/skills/issue-context/skill-version.sh *), Bash(*/skills/answers-ready/classify-ack.sh *)
 ---
 
 # Tackle PR Comment
@@ -43,11 +43,9 @@ These may be part of a threaded conversation. After fetching the target comment:
 
 ### For Issue Comments (`issuecomment-*`)
 
-1. First, get the total count: `gh api repos/{owner}/{repo}/issues/{pr}/comments --jq 'length'`
-2. Fetch the 5 most recent comments for context (sorted by creation time, newest first)
-3. **If total > 5**: Inform the user:
-   > "This PR has {N} comments. I loaded the 5 most recent for context. Would you like me to load all {N} for a holistic view?"
-4. Wait for user response before proceeding if they want full context (workflow blocks until user responds)
+1. Get the total count: `gh api repos/{owner}/{repo}/issues/{pr}/comments --jq 'length'`
+2. When the total is 30 or fewer, load every comment in one page. The number 30 is the `gh api` default page size.
+3. When the total is above 30, use `AskUserQuestion` to ask whether to load every comment for a holistic view, and wait for the response before proceeding.
 
 ### For Reviews (`pullrequestreview-*`)
 
@@ -161,7 +159,7 @@ Format: prose sections (Analysis with per-item Decision + Reason, Action Plan) p
 Scope: this comment thread's feedback only. Leave broader refactors and out-of-scope improvements out of the Action Plan.
 Tone: direct, decision-first (ACCEPT or IGNORE), reviewer-facing.
 
-**STOP HERE** - The template ends above. Always end the working document at this point, whether a full document or a pending stub. Commit messages are created separately in Step 8 (after user approval) using `/commit-msg`.
+**STOP HERE** - The template ends above. Always end the working document at this point, whether a full document or a pending stub. The commit message is created in Step 9 after the project's checks pass.
 
 ## Step 6: Report and Stop
 
@@ -207,25 +205,15 @@ Only reached when Step 5's grilling gate raised questions and the working docume
 
 This skill's specifics: the document is the analysis and action plan, the answers resolve each ACCEPT/IGNORE decision and the step ordering, the re-grill topic is the stub's outline plus every answer collected so far, and no pointer needs updating because PR-comment working documents are auxiliary. On the opt-in path the finalized scratchpad keeps the fenced step block, `S00N` IDs, an `addresses` array on every step, and `pending` statuses. Report the finalized working-document path and STOP, matching the no-questions-raised output in Step 6.
 
-## Step 8: Commit Message (After User Approves)
-
-When the user approves the plan and asks to proceed:
+## Step 8: Implement the Accepted Feedback
 
 1. **Check the decision markers first.** Every `Decision:` line in the working document must have had its `[RECOMMENDED]` marker cleared. If any still stands, stop, name the feedback items carrying one, and wait. Do not implement an ACCEPT the user has not looked at. `/answers-ready <path to the working document>` is how the user signals they are through: it classifies the file, checks the markers, and names any decision still carrying one.
 
-2. **Ask**: "Would you like me to create a commit message file now? (The implementation plan has enough context to draft it.)"
+2. **Implement each ACCEPTed item**, then run `make check` and fix until it passes. On the `--scratchpad` path, hand off to `/tackle-scratchpad-block`. The decision-marker gate applies on both paths. When every item was declined, there is nothing to implement or check.
 
-3. **If yes**: Use `/commit-msg` to create the commit message file with these specific requirements:
-   - Use `[PR feedback]` as the commit type (instead of the usual type like `[refactor]` or `[fix]`)
-   - Include a `Ref: {PR_COMMENT_URL}` footer to link back to the review comment
-   - Do NOT include the `Co-Authored-By:` block
+## Step 9: Create the Commit Message
 
-4. **If any reviewer feedback was ignored**: Add an `Ignored Feedback:` section after the Benefits section. For each ignored item:
-   - Briefly describe the suggestion that was not implemented
-   - Include reasoning for why it was skipped (prefilled based on your recommendation if the user didn't provide explicit reasoning)
-   - This ensures reviewers know the feedback wasn't missed. It was intentionally declined
-
-5. **Then**: Proceed with implementation.
+Run `/commit-msg` once after the checks pass, with the `[PR feedback]` type, the `Ref: {PR_COMMENT_URL}` footer, and the `Ignored Feedback:` section when any item was declined. A failed check writes no message. On the `--scratchpad` path, create no final message: `/tackle-scratchpad-block` writes one per block, and `/commit-plan` stops when two messages take the same hunk. When every item was declined there is no diff, so `/commit-msg` writes no file and the flow ends without an error.
 
 ### Commit Message Format for PR Feedback
 
@@ -244,8 +232,6 @@ Ignored Feedback:
 Ref: {PR_COMMENT_URL}
 ```
 
-This allows the commit message to be drafted early (from the plan) rather than waiting until all changes are complete.
-
 ## Quality Checklist
 
 Before finishing initial analysis (Step 6):
@@ -260,8 +246,8 @@ Before finishing initial analysis (Step 6):
 - [ ] When grilling raised questions, the working document is a pending stub with the awaiting-answers banner and the full analysis and action plan is deferred
 - [ ] User was informed if clarification from reviewer is needed
 
-After user approves (Step 8):
+After user approves (Step 8) and the checks pass (Step 9):
 
-- [ ] Asked user if they want a commit message file created
-- [ ] If yes, created commit message with `[PR feedback]` type and `Ref:` footer
-- [ ] If any feedback was ignored, added `Ignored Feedback:` section with reasoning
+- [ ] Implemented the accepted feedback and ran the project's checks
+- [ ] Ran the final `/commit-msg` step, creating one file with the `[PR feedback]` type, the `Ref:` footer, and the `Ignored Feedback:` section when any item was declined
+- [ ] On the `--scratchpad` path, created no final message
