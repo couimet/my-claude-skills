@@ -4,7 +4,7 @@ version: 2026.12.02@ee48e91
 description: Tackle a PR comment - analyze feedback, explore code, and create implementation working document
 argument-hint: <pr-comment-url> [--scratchpad]
 skill-kind: composite
-allowed-tools: Read, Glob, Grep, Write, AskUserQuestion, Bash(*/skills/issue-context/branch-issue-id.sh *), Bash(git diff *), Bash(git hash-object *), Bash(make check *), Bash(*/skills/commit-msg/commit-scope.sh *), Bash(gh api repos/*/*/pulls/*/reviews/*), Bash(gh api repos/*/*/pulls/comments/*), Bash(gh api repos/*/*/issues/comments/*), Bash(gh api repos/*/*/pulls/*/comments*), Bash(gh api repos/*/*/issues/*/comments*), Bash(mkdir -p *), Bash(date *), Bash(*/skills/issue-context/target-path.sh *), Bash(*/skills/issue-context/get-issue-folder-path.sh *), Bash(*/skills/issue-context/claude-work-root.sh *), Bash(*/skills/question/extract-answers.sh *), Bash(*/skills/answers-ready/find-waves.sh *), Bash(*/skills/prose-style/check-prose.sh *), Bash(*/skills/issue-context/skill-version.sh *), Bash(*/skills/answers-ready/classify-ack.sh *)
+allowed-tools: Read, Glob, Grep, Write, AskUserQuestion, Bash(*/skills/issue-context/branch-issue-id.sh *), Bash(git diff *), Bash(git hash-object *), Bash(*/skills/commit-msg/commit-scope.sh *), Bash(gh api repos/*/*/pulls/*/reviews/*), Bash(gh api repos/*/*/pulls/comments/*), Bash(gh api repos/*/*/issues/comments/*), Bash(gh api repos/*/*/pulls/*/comments*), Bash(gh api repos/*/*/issues/*), Bash(mkdir -p *), Bash(date *), Bash(*/skills/issue-context/target-path.sh *), Bash(*/skills/issue-context/get-issue-folder-path.sh *), Bash(*/skills/issue-context/claude-work-root.sh *), Bash(*/skills/question/extract-answers.sh *), Bash(*/skills/answers-ready/find-waves.sh *), Bash(*/skills/prose-style/check-prose.sh *), Bash(*/skills/issue-context/skill-version.sh *), Bash(*/skills/answers-ready/classify-ack.sh *)
 ---
 
 # Tackle PR Comment
@@ -43,7 +43,7 @@ These may be part of a threaded conversation. After fetching the target comment:
 
 ### For Issue Comments (`issuecomment-*`)
 
-1. Get the total count: `gh api repos/{owner}/{repo}/issues/{pr}/comments --jq 'length'`
+1. Get the total count: `gh api repos/{owner}/{repo}/issues/{pr} --jq '.comments'`
 2. When the total is 30 or fewer, load every comment in one page. The number 30 is the `gh api` default page size.
 3. When the total is above 30, use `AskUserQuestion` to ask whether to load every comment for a holistic view, and wait for the response before proceeding.
 
@@ -209,11 +209,11 @@ This skill's specifics: the document is the analysis and action plan, the answer
 
 1. **Check the decision markers first.** Every `Decision:` line in the working document must have had its `[RECOMMENDED]` marker cleared. If any still stands, stop, name the feedback items carrying one, and wait. Do not implement an ACCEPT the user has not looked at. `/answers-ready <path to the working document>` is how the user signals they are through: it classifies the file, checks the markers, and names any decision still carrying one.
 
-2. **Implement each ACCEPTed item**, then run `make check` and fix until it passes. On the `--scratchpad` path, hand off to `/tackle-scratchpad-block`. The decision-marker gate applies on both paths. When every item was declined, there is nothing to implement or check.
+2. **Implement each ACCEPTed item**, then run the project's documented check command and fix until it passes. On the `--scratchpad` path, hand off to `/tackle-scratchpad-block`. The decision-marker gate applies on both paths. When every item was declined, there is nothing to implement or check.
 
 ## Step 9: Create the Commit Message
 
-Run `/commit-msg` once after the checks pass, with the `[PR feedback]` type, the `Ref: {PR_COMMENT_URL}` footer, and the `Ignored Feedback:` section when any item was declined. A failed check writes no message. On the `--scratchpad` path, create no final message: `/tackle-scratchpad-block` writes one per block, and `/commit-plan` stops when two messages take the same hunk. When every item was declined there is no diff, so `/commit-msg` writes no file and the flow ends without an error.
+Run `/commit-msg` once after the checks pass, with the `[PR feedback]` type, the `Ref: {PR_COMMENT_URL}` footer, and the `Ignored Feedback:` section when any item was declined. A failed check writes no message. On the `--scratchpad` path, create no final message: `/tackle-scratchpad-block` writes one per block, and `/commit-plan` stops when two messages take the same hunk. When every item was declined, skip `/commit-msg` and end the flow, even when unrelated staged or unstaged changes exist.
 
 ### Commit Message Format for PR Feedback
 

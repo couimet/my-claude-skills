@@ -52,9 +52,9 @@ start-issue 18600
 # /commit-msg, so it must allow commit-scope.sh too (transitive rule). It now
 # also allows git hash-object, because /commit-msg reads the empty-tree diff.
 # It grew again with the same shape marker, for its scratchpad path, and with
-# the plugin-prefixed hook name. It runs make check to implement the accepted
-# feedback, so that permission joins the list.
-tackle-pr-comment 16886
+# the plugin-prefixed hook name. It runs the project's documented check
+# command, so the make check permission is not in the list.
+tackle-pr-comment 16882
 finish-issue 16223
 release-article 15819
 
