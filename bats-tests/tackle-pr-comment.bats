@@ -53,8 +53,8 @@ teardown() {
 
 @test "tackle-pr-comment: allowed-tools has no wildcard issue route and names the wrapper" {
   TOOLS=$(grep "^allowed-tools:" "$SKILL")
-  [[ "$TOOLS" != *"Bash(gh api repos/*/*/issues/*)"* ]]
-  [[ "$TOOLS" == *"Bash(*/skills/tackle-pr-comment/issue-comments.sh *)"* ]]
+  [[ "$TOOLS" != *"Bash(gh api repos/*/*/issues/*)"* ]] || false
+  [[ "$TOOLS" == *"Bash(*/skills/tackle-pr-comment/issue-comments.sh *)"* ]] || false
 }
 
 @test "issue-comments: --count reads the issue comment count" {
