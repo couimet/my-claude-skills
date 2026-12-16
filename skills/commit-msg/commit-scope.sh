@@ -49,7 +49,8 @@
 #   0  — the diff or the record is on stdout
 #   1  — error (see stderr): J001 usage, J002 not in a git repository or no
 #        HEAD commit, J003 a path with no change, outside the repository, or
-#        not literal, or an untracked file that cannot be read or diffed,
+#        not literal, or an untracked file that cannot be read, has a newline
+#        in its name, or cannot be diffed,
 #        J004 a patch file that is missing, holds no diff, or has a section
 #        with no readable file name, J005 a file in a path and in a patch file
 
@@ -115,6 +116,11 @@ cd "$top"
 git rev-parse --verify --quiet HEAD >/dev/null \
   || die "$ERR_REPO" "the repository has no HEAD commit, so a scope has no base"
 
+# NUL-delimited name records live in a file: a shell variable cannot hold a NUL
+# byte, and the loops read the file directly, so kcov sees each loop body run.
+names_file="$(mktemp)"
+trap 'rm -f "$names_file"' EXIT
+
 paths=()
 patches=()
 for i in "${!kinds[@]}"; do
@@ -136,8 +142,14 @@ for p in ${paths[@]+"${paths[@]}"}; do
   rc=0
   git diff HEAD --quiet -- "$p" 2>/dev/null || rc=$?
   [ "$rc" -le 1 ] || die "$ERR_PATH" "path '$p' is outside the repository"
+  git ls-files --others --exclude-standard --full-name -z -- "$p" > "$names_file"
+  while IFS= read -r -d '' new_file; do
+    case "$new_file" in
+      *$'\n'*) die "$ERR_PATH" "an untracked file name holds a newline; the scope cannot print it" ;;
+    esac
+  done < "$names_file"
   [ "$rc" -eq 1 ] && continue
-  [ -n "$(git ls-files --others --exclude-standard -- "$p")" ] && continue
+  [ -s "$names_file" ] && continue
   die "$ERR_PATH" "path '$p' has no change against HEAD"
 done
 
@@ -153,14 +165,14 @@ done
 # The loops read a here-string, not a process substitution: kcov marks the
 # `done < <(...)` line of a loop as missed even when the loop runs.
 if [ "${#paths[@]}" -gt 0 ] && [ "${#patches[@]}" -gt 0 ]; then
-  path_files="$(
-    git diff HEAD --name-only -z -- "${paths[@]}" | tr '\0' '\n'
-    git ls-files --others --exclude-standard --full-name -z -- "${paths[@]}" | tr '\0' '\n'
-  )"
+  {
+    git diff HEAD --name-only -z -- "${paths[@]}"
+    git ls-files --others --exclude-standard --full-name -z -- "${paths[@]}"
+  } > "$names_file"
   for f in "${patches[@]}"; do
     while IFS= read -r target; do
       [ -n "$target" ] || continue
-      if printf '%s\n' "$path_files" | grep -Fxq -- "$target"; then
+      if grep -Fqxz -- "$target" "$names_file"; then
         die "$ERR_OVERLAP" "file '$target' is in a --path and in patch file '$f'"
       fi
     done <<<"$(patch_names "$f")"
@@ -177,15 +189,15 @@ fi
 
 if [ "${#paths[@]}" -gt 0 ]; then
   git diff HEAD -- "${paths[@]}"
-  while IFS= read -r new_file; do
-    [ -n "$new_file" ] || continue
+  git ls-files --others --exclude-standard --full-name -z -- "${paths[@]}" > "$names_file"
+  while IFS= read -r -d '' new_file; do
     [ -L "$new_file" ] || [ -r "$new_file" ] || die "$ERR_PATH" "untracked file '$new_file' cannot be read"
     rc=0
     # git diff --no-index exits 1 when the files differ, which is the case
     # for each new file. Any other status is an error.
     git diff --no-index -- /dev/null "$new_file" || rc=$?
     [ "$rc" -le 1 ] || die "$ERR_PATH" "git diff failed on untracked file '$new_file'"
-  done <<<"$(git ls-files --others --exclude-standard --full-name -z -- "${paths[@]}" | tr '\0' '\n')"
+  done < "$names_file"
 fi
 for f in ${patches[@]+"${patches[@]}"}; do
   sed -n '/^diff --git /,$p' "$f"

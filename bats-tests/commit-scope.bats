@@ -203,6 +203,7 @@ patch_of() {
 }
 
 @test "commit-scope: an unreadable untracked file stops with J003" {
+  _require_enforced_permission_bits
   echo secret > locked
   chmod 000 locked
   run "$SCRIPT" --path locked
@@ -245,6 +246,61 @@ patch_of() {
   run "$SCRIPT" --patch "$TEST_TEMP_DIR/nl.patch"
   [ "$status" -eq 1 ]
   [[ "$output" == *"J004"* ]] || false
+}
+
+@test "commit-scope: a quoted name without an unescaped closing quote stops with J004" {
+  printf '%s\n' 'diff --git "a/abc\" "b/abc\"' 'new file mode 100644' > "$TEST_TEMP_DIR/bad.patch"
+  run "$SCRIPT" --patch "$TEST_TEMP_DIR/bad.patch"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"J004"* ]] || false
+
+  printf '%s\n' 'diff --git a/old b/new' 'similarity index 100%' 'rename from old' 'rename to "abc\"' > "$TEST_TEMP_DIR/bad.patch"
+  run "$SCRIPT" --patch "$TEST_TEMP_DIR/bad.patch"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"J004"* ]] || false
+
+  printf '%s\n' 'diff --git a/old b/new' 'similarity index 100%' 'copy from "abc\"' 'copy to new' > "$TEST_TEMP_DIR/bad.patch"
+  run "$SCRIPT" --patch "$TEST_TEMP_DIR/bad.patch"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"J004"* ]] || false
+
+  printf '%s\n' 'diff --git a/x b/y' '--- "a/abc\"' '+++ b/y' > "$TEST_TEMP_DIR/bad.patch"
+  run "$SCRIPT" --patch "$TEST_TEMP_DIR/bad.patch"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"J004"* ]] || false
+
+  printf '%s\n' 'diff --git a/x b/y' '--- a/x' '+++ "b/abc\"' > "$TEST_TEMP_DIR/bad.patch"
+  run "$SCRIPT" --patch "$TEST_TEMP_DIR/bad.patch"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"J004"* ]] || false
+}
+
+@test "commit-scope: a quoted name with an escaped quote is valid" {
+  printf '%s\n' 'diff --git "a/q\"x" "b/q\"x"' 'new file mode 100644' > "$TEST_TEMP_DIR/q.patch"
+  run "$SCRIPT" --patch "$TEST_TEMP_DIR/q.patch"
+  [ "$status" -eq 0 ]
+}
+
+@test "commit-scope: an untracked file with a newline name stops with J003" {
+  printf 'x\n' > "$(printf 'd/new\nout')"
+  echo outside > out
+  run "$SCRIPT" --path d
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"J003"* ]] || false
+  [[ "$output" == *"newline"* ]] || false
+  [[ "$output" != *"outside"* ]] || false
+}
+
+@test "commit-scope: a newline name in a path does not match a patch name" {
+  nl="$(printf 'd/t\nb')"
+  printf '1\n' > "$nl"
+  git add -- "$nl"
+  git commit -qm add-nl
+  printf '2\n' > "$nl"
+  echo b2 >> b
+  patch_of b "$TEST_TEMP_DIR/b.patch"
+  run "$SCRIPT" --path d --patch "$TEST_TEMP_DIR/b.patch"
+  [ "$status" -eq 0 ]
 }
 
 @test "commit-scope: patch_names prints no split name for a quoted newline" {

@@ -49,6 +49,22 @@ patch_names() {
       return out
     }
 
+    # quoted_ok <q> — true when <q> is a git-quoted token: it starts with a
+    # double quote and ends with an unescaped double quote, and no unescaped
+    # double quote sits before the end.
+    function quoted_ok(q,   i, n, c) {
+      n = length(q)
+      if (n < 2 || substr(q, 1, 1) != "\"") return 0
+      i = 2
+      while (i <= n) {
+        c = substr(q, i, 1)
+        if (c == "\\") { i += 2; continue }
+        if (c == "\"") return (i == n)
+        i++
+      }
+      return 0
+    }
+
     # has_newline <p> — mark a decoded name that holds a newline, which
     # would print as two records, and tell the caller to print nothing.
     function has_newline(p) {
@@ -61,8 +77,8 @@ patch_names() {
     function try_pair(l, r,   lq, rq) {
       lq = (substr(l, 1, 1) == "\"")
       rq = (substr(r, 1, 1) == "\"")
-      if (lq && (length(l) < 2 || substr(l, length(l), 1) != "\"")) return 0
-      if (rq && (length(r) < 2 || substr(r, length(r), 1) != "\"")) return 0
+      if (lq && !quoted_ok(l)) return 0
+      if (rq && !quoted_ok(r)) return 0
       if (lq) l = decode(l)
       if (rq) r = decode(r)
       if (has_newline(l) || has_newline(r)) return 1
@@ -91,7 +107,7 @@ patch_names() {
     /^(rename|copy) (from|to) / {
       p = $0; sub(/^(rename|copy) (from|to) /, "", p)
       if (substr(p, 1, 1) == "\"") {
-        if (length(p) < 2 || substr(p, length(p), 1) != "\"") { bad = 1; next }
+        if (!quoted_ok(p)) { bad = 1; next }
         p = decode(p)
       }
       if (has_newline(p)) next
@@ -100,7 +116,7 @@ patch_names() {
     /^--- / {
       p = substr($0, 5); sub(/\t$/, "", p)
       if (substr(p, 1, 1) == "\"") {
-        if (length(p) < 2 || substr(p, length(p), 1) != "\"") { bad = 1; next }
+        if (!quoted_ok(p)) { bad = 1; next }
         p = decode(p)
       }
       if (has_newline(p)) next
@@ -110,7 +126,7 @@ patch_names() {
     /^\+\+\+ / {
       p = substr($0, 5); sub(/\t$/, "", p)
       if (substr(p, 1, 1) == "\"") {
-        if (length(p) < 2 || substr(p, length(p), 1) != "\"") { bad = 1; next }
+        if (!quoted_ok(p)) { bad = 1; next }
         p = decode(p)
       }
       if (has_newline(p)) next
