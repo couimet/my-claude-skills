@@ -213,7 +213,7 @@ This skill's specifics: the document is the analysis and action plan, the answer
 
 ## Step 9: Create the Commit Message
 
-Run `/commit-msg` once after the checks pass, with the `[PR feedback]` type, the `Ref: {PR_COMMENT_URL}` footer, and the `Ignored Feedback:` section when any item was declined. A failed check writes no message. On the `--scratchpad` path, create no final message: `/tackle-scratchpad-block` writes one per block, and `/commit-plan` stops when two messages take the same hunk. When every item was declined, skip `/commit-msg` and end the flow, even when unrelated staged or unstaged changes exist.
+Run `/commit-msg` once after the checks pass, scoped to the accepted feedback change set. Pass `--path <file>` for each file whose whole change comes from the accepted feedback, including a new untracked file. Pass `--patch <file>` instead for a file that also holds unrelated edits, and write that patch file with only the feedback hunks at a path from `target-path.sh --type commit-msgs --ext patch --description "<text>"`. Never pass both flags for one file, because `commit-scope.sh` rejects overlap. Use the `[PR feedback]` type, the `Ref: {PR_COMMENT_URL}` footer, and the `Ignored Feedback:` section when any item was declined. A failed check writes no message. On the `--scratchpad` path, create no final message: `/tackle-scratchpad-block` writes one per block, and `/commit-plan` stops when two messages take the same hunk. When every item was declined, skip `/commit-msg` and end the flow, even when unrelated staged or unstaged changes exist.
 
 ### Commit Message Format for PR Feedback
 

@@ -53,8 +53,10 @@ start-issue 18600
 # also allows git hash-object, because /commit-msg reads the empty-tree diff.
 # It grew again with the same shape marker, for its scratchpad path, and with
 # the plugin-prefixed hook name. It runs the project's documented check
-# command, so the make check permission is not in the list.
-tackle-pr-comment 16882
+# command, so the make check permission is not in the list. Step 9 now scopes
+# /commit-msg to the accepted feedback change set, so untracked files are
+# included and unrelated edits are excluded.
+tackle-pr-comment 17340
 finish-issue 16223
 release-article 15819
 

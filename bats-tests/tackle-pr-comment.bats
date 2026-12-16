@@ -22,3 +22,10 @@ SKILL="$PROJECT_ROOT/skills/tackle-pr-comment/SKILL.md"
   [ "$STEP9_LINE" -gt "$STEP8_LINE" ]
   ! grep -q "^## Step 10" "$SKILL"
 }
+
+@test "tackle-pr-comment: the commit-message step scopes the call to the accepted feedback" {
+  STEP9_SECTION=$(sed -n '/^## Step 9: Create the Commit Message/,/^### Commit Message Format/p' "$SKILL")
+  printf '%s\n' "$STEP9_SECTION" | grep -q -- "--path"
+  printf '%s\n' "$STEP9_SECTION" | grep -q -- "--patch"
+  printf '%s\n' "$STEP9_SECTION" | grep -q "untracked"
+}
