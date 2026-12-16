@@ -118,6 +118,9 @@ git rev-parse --verify --quiet HEAD >/dev/null \
 
 # NUL-delimited name records live in a file: a shell variable cannot hold a NUL
 # byte, and the loops read the file directly, so kcov sees each loop body run.
+# kcov never marks a line that only closes a redirect, such as `done < file`
+# or `} > file`, although the block above it runs. Each such line carries a
+# kcov-exclude-line marker.
 names_file="$(mktemp)"
 trap 'rm -f "$names_file"' EXIT
 
@@ -147,7 +150,7 @@ for p in ${paths[@]+"${paths[@]}"}; do
     case "$new_file" in
       *$'\n'*) die "$ERR_PATH" "an untracked file name holds a newline; the scope cannot print it" ;;
     esac
-  done < "$names_file"
+  done < "$names_file" # kcov-exclude-line
   [ "$rc" -eq 1 ] && continue
   [ -s "$names_file" ] && continue
   die "$ERR_PATH" "path '$p' has no change against HEAD"
@@ -168,7 +171,7 @@ if [ "${#paths[@]}" -gt 0 ] && [ "${#patches[@]}" -gt 0 ]; then
   {
     git diff HEAD --name-only -z -- "${paths[@]}"
     git ls-files --others --exclude-standard --full-name -z -- "${paths[@]}"
-  } > "$names_file"
+  } > "$names_file" # kcov-exclude-line
   for f in "${patches[@]}"; do
     while IFS= read -r target; do
       [ -n "$target" ] || continue
@@ -197,7 +200,7 @@ if [ "${#paths[@]}" -gt 0 ]; then
     # for each new file. Any other status is an error.
     git diff --no-index -- /dev/null "$new_file" || rc=$?
     [ "$rc" -le 1 ] || die "$ERR_PATH" "git diff failed on untracked file '$new_file'"
-  done < "$names_file"
+  done < "$names_file" # kcov-exclude-line
 fi
 for f in ${patches[@]+"${patches[@]}"}; do
   sed -n '/^diff --git /,$p' "$f"

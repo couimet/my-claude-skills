@@ -103,3 +103,19 @@ teardown() {
   [[ "$output" == *"I001"* ]] || false
   [ ! -e "$RECORD" ]
 }
+
+@test "issue-comments: rejects a repository with a slash" {
+  run "$SCRIPT" owner "re/po" 329
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"I001"* ]] || false
+  [[ "$output" == *"invalid repository 're/po'"* ]] || false
+  [ ! -e "$RECORD" ]
+}
+
+@test "issue-comments: --help prints the usage and calls nothing" {
+  run "$SCRIPT" --help
+  [ "$status" -eq 0 ]
+  [[ "$output" == "Usage: issue-comments.sh <owner> <repo> <number> [--count | --paginate]"* ]] || false
+  [[ "$output" == *"--paginate  Print every page of comments as a JSON array of pages"* ]] || false
+  [ ! -e "$RECORD" ]
+}
