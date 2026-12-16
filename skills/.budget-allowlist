@@ -53,12 +53,11 @@ start-issue 18600
 # also allows git hash-object, because /commit-msg reads the empty-tree diff.
 # It grew again with the same shape marker, for its scratchpad path, and with
 # the plugin-prefixed hook name. It runs the project's documented check
-# command, so the make check permission is not in the list. Step 9 now scopes
-# /commit-msg to the accepted feedback change set, so untracked files are
-# included and unrelated edits are excluded. Step 9 also sends a name with
-# `*`, `?`, or `[`, or a leading `:`, to --patch, because commit-scope.sh
-# rejects such a --path.
-tackle-pr-comment 17139
+# command, so the make check permission is not in the list. Step 2 reads
+# issue comments through issue-comments.sh, a read-only wrapper that replaces
+# the wildcard issue route. Step 9 scopes /commit-msg with one patch file for
+# each changed file, so a later edit by another session is not staged.
+tackle-pr-comment 17332
 finish-issue 16223
 release-article 15819
 
