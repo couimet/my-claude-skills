@@ -203,11 +203,55 @@ patch_of() {
 }
 
 @test "commit-scope: an unreadable untracked file stops with J003" {
-  ln -s nowhere broken-link
-  run "$SCRIPT" --path broken-link
+  echo secret > locked
+  chmod 000 locked
+  run "$SCRIPT" --path locked
+  chmod 644 locked
   [ "$status" -eq 1 ]
   [[ "$output" == *"J003"* ]] || false
   [[ "$output" == *"cannot be read"* ]] || false
+}
+
+@test "commit-scope: an untracked broken symlink prints its new-file diff" {
+  ln -s nowhere broken-link
+  run "$SCRIPT" --path broken-link
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"new file mode 120000"* ]] || false
+  [[ "$output" == *"+nowhere"* ]] || false
+}
+
+@test "commit-scope: a quoted newline name in a patch stops with J004 in each header type" {
+  printf '%s\n' 'diff --git "a/a\nb" "b/a\nb"' 'new file mode 100644' > "$TEST_TEMP_DIR/nl.patch"
+  run "$SCRIPT" --patch "$TEST_TEMP_DIR/nl.patch"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"J004"* ]] || false
+
+  printf '%s\n' 'diff --git a/old b/new' 'similarity index 100%' 'rename from old' 'rename to "new\nname"' > "$TEST_TEMP_DIR/nl.patch"
+  run "$SCRIPT" --patch "$TEST_TEMP_DIR/nl.patch"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"J004"* ]] || false
+
+  printf '%s\n' 'diff --git a/old b/new' 'similarity index 100%' 'copy from "old\nname"' 'copy to new' > "$TEST_TEMP_DIR/nl.patch"
+  run "$SCRIPT" --patch "$TEST_TEMP_DIR/nl.patch"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"J004"* ]] || false
+
+  printf '%s\n' 'diff --git a/x b/y' '--- "a/n\nl"' '+++ b/y' > "$TEST_TEMP_DIR/nl.patch"
+  run "$SCRIPT" --patch "$TEST_TEMP_DIR/nl.patch"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"J004"* ]] || false
+
+  printf '%s\n' 'diff --git a/x b/y' '--- a/x' '+++ "b/n\nl"' > "$TEST_TEMP_DIR/nl.patch"
+  run "$SCRIPT" --patch "$TEST_TEMP_DIR/nl.patch"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"J004"* ]] || false
+}
+
+@test "commit-scope: patch_names prints no split name for a quoted newline" {
+  printf '%s\n' 'diff --git "a/a\nb" "b/a\nb"' 'new file mode 100644' > "$TEST_TEMP_DIR/nl.patch"
+  run bash -c 'source "$1"; patch_names "$2"' _ "$PROJECT_ROOT/skills/commit-msg/patch-names.sh" "$TEST_TEMP_DIR/nl.patch"
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
 }
 
 @test "commit-scope: a path and a patch of other files give both diffs" {

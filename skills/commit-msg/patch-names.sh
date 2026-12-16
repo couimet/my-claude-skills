@@ -11,12 +11,14 @@
 #   - `rename from`, `rename to`, `copy from`, and `copy to`;
 #   - `--- a/<P>` and `+++ b/<P>`, before the first hunk of the section.
 # A name that git quoted (C style, in double quotes, with backslash escapes
-# and octal bytes such as \303\251) prints decoded.
+# and octal bytes such as \303\251) prints decoded. The decoder runs in the C
+# locale so each octal escape gives one raw byte, as in the path name.
 # Returns 2 when a section gives no name, for example when a quoted name does
-# not close. The names of the other sections still print.
+# not close, or when a decoded name holds a newline that would split the name
+# over two output lines. The names of the other sections still print.
 
 patch_names() {
-  awk '
+  LC_ALL=C awk '
     # kcov-exclude-start
     function close_section() { if (open && !named) bad = 1 }
 
@@ -47,6 +49,13 @@ patch_names() {
       return out
     }
 
+    # has_newline <p> — mark a decoded name that holds a newline, which
+    # would print as two records, and tell the caller to print nothing.
+    function has_newline(p) {
+      if (index(p, "\n")) { bad = 1; return 1 }
+      return 0
+    }
+
     # try_pair <left> <right> — print the path when the two sides of a
     # `diff --git` line name the same file. A quoted side must close.
     function try_pair(l, r,   lq, rq) {
@@ -56,6 +65,7 @@ patch_names() {
       if (rq && (length(r) < 2 || substr(r, length(r), 1) != "\"")) return 0
       if (lq) l = decode(l)
       if (rq) r = decode(r)
+      if (has_newline(l) || has_newline(r)) return 1
       if (substr(l, 1, 2) == "a/" && substr(r, 1, 2) == "b/" && substr(l, 3) == substr(r, 3)) {
         print substr(l, 3); named = 1; return 1
       }
@@ -84,6 +94,7 @@ patch_names() {
         if (length(p) < 2 || substr(p, length(p), 1) != "\"") { bad = 1; next }
         p = decode(p)
       }
+      if (has_newline(p)) next
       print p; named = 1; next
     }
     /^--- / {
@@ -92,6 +103,7 @@ patch_names() {
         if (length(p) < 2 || substr(p, length(p), 1) != "\"") { bad = 1; next }
         p = decode(p)
       }
+      if (has_newline(p)) next
       if (substr(p, 1, 2) == "a/") { print substr(p, 3); named = 1 }
       next
     }
@@ -101,6 +113,7 @@ patch_names() {
         if (length(p) < 2 || substr(p, length(p), 1) != "\"") { bad = 1; next }
         p = decode(p)
       }
+      if (has_newline(p)) next
       if (substr(p, 1, 2) == "b/") { print substr(p, 3); named = 1 }
       next
     }

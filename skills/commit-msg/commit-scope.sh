@@ -179,7 +179,7 @@ if [ "${#paths[@]}" -gt 0 ]; then
   git diff HEAD -- "${paths[@]}"
   while IFS= read -r new_file; do
     [ -n "$new_file" ] || continue
-    [ -r "$new_file" ] || die "$ERR_PATH" "untracked file '$new_file' cannot be read"
+    [ -L "$new_file" ] || [ -r "$new_file" ] || die "$ERR_PATH" "untracked file '$new_file' cannot be read"
     rc=0
     # git diff --no-index exits 1 when the files differ, which is the case
     # for each new file. Any other status is an error.
