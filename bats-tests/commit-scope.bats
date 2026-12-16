@@ -166,26 +166,48 @@ patch_of() {
   [[ "$output" == *"J005"* ]] || false
 }
 
-@test "commit-scope: a patch section with a quoted name stops with J004" {
+@test "commit-scope: a patch section with a quoted name prints its file" {
   printf 'diff --git "a/t\\tb" "b/t\\tb"\nnew file mode 100644\n' > "$TEST_TEMP_DIR/quoted.patch"
   run "$SCRIPT" --patch "$TEST_TEMP_DIR/quoted.patch"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"J004"* ]] || false
-  [[ "$output" == *"cannot read"* ]] || false
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'new file mode'* ]] || false
 }
 
-@test "commit-scope: a patch that renames to and from quoted names stops with J004" {
+@test "commit-scope: a patch that renames to and from quoted names prints its files" {
   printf 'diff --git "a/t\\ta" "b/t\\tb"\nsimilarity index 100%%\nrename from "t\\ta"\nrename to "t\\tb"\n' > "$TEST_TEMP_DIR/quoted.patch"
   run "$SCRIPT" --patch "$TEST_TEMP_DIR/quoted.patch"
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"J004"* ]] || false
+  [ "$status" -eq 0 ]
 }
 
 @test "commit-scope: a readable rename name does not hide a quoted one" {
   printf 'diff --git a/b "b/t\\tb"\nsimilarity index 100%%\nrename from b\nrename to "t\\tb"\n' > "$TEST_TEMP_DIR/quoted.patch"
   run "$SCRIPT" --patch "$TEST_TEMP_DIR/quoted.patch"
+  [ "$status" -eq 0 ]
+}
+
+@test "commit-scope: a quoted non-ASCII patch name and its path stop with J005" {
+  printf 'héllo\n' > "café.txt"
+  git add "café.txt"
+  git diff --cached > "$TEST_TEMP_DIR/cafe.patch"
+  run "$SCRIPT" --path "café.txt" --patch "$TEST_TEMP_DIR/cafe.patch"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"J004"* ]] || false
+  [[ "$output" == *"J005"* ]] || false
+}
+
+@test "commit-scope: an untracked file with a non-ASCII name is a new file" {
+  printf 'héllo\n' > "café.txt"
+  run "$SCRIPT" --path "café.txt"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"new file mode"* ]] || false
+  [[ "$output" == *"+héllo"* ]] || false
+}
+
+@test "commit-scope: an unreadable untracked file stops with J003" {
+  ln -s nowhere broken-link
+  run "$SCRIPT" --path broken-link
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"J003"* ]] || false
+  [[ "$output" == *"cannot be read"* ]] || false
 }
 
 @test "commit-scope: a path and a patch of other files give both diffs" {

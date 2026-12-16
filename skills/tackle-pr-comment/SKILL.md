@@ -13,7 +13,7 @@ Analyze a PR comment, explore the referenced code, and create a detailed impleme
 
 **Input:** $ARGUMENTS (a PR comment URL, optionally followed by `--scratchpad`)
 
-This skill produces an _auxiliary_ working document. It does NOT overwrite the branch's active-plan pointer. `/finish-issue` will still treat the primary plan (from the original `/start-issue` or `/start-side-quest`) as the reference. This document is read as supplementary context.
+This skill writes an _auxiliary_ working document. It does NOT overwrite the branch's active-plan pointer, so `/finish-issue` still reads the primary plan as the reference.
 
 ## Step 1: Parse the URL and Fetch the Comment
 
@@ -163,7 +163,7 @@ Tone: direct, decision-first (ACCEPT or IGNORE), reviewer-facing.
 
 ## Step 6: Report and Stop
 
-The terminal is a receipt, not a second copy of the analysis. Print the created path, a questions path when one exists, a decision count, and one `Next:` line. Do not summarize what you found: the analysis is in the file the receipt names, and repeating it in the terminal costs the tokens twice.
+Print a receipt: the created path, a questions path when one exists, a decision count, and one `Next:` line. Do not summarize the analysis: it is in the file the receipt names.
 
 ```text
 Created: <absolute working-document path>   # labelled "note" or "scratchpad"
@@ -172,7 +172,7 @@ Decisions: <n> ACCEPT, <n> IGNORE
 Next: <the line below that matches the state reached in Step 5>
 ```
 
-The decision counts stay because they orient the reader without reproducing the reasoning. Drop even those if they do not earn their line.
+Drop the decision counts if they do not earn their line.
 
 **Grilling raised questions and the run is complete (pending stub created):**
 
@@ -213,7 +213,7 @@ This skill's specifics: the document is the analysis and action plan, the answer
 
 ## Step 9: Create the Commit Message
 
-Run `/commit-msg` once after the checks pass, scoped to the accepted feedback change set. Pass `--path <file>` for each file whose whole change comes from the accepted feedback, including a new untracked file. Pass `--patch <file>` instead for a file that also holds unrelated edits, and write that patch file with only the feedback hunks at a path from `target-path.sh --type commit-msgs --ext patch --description "<text>"`. Never pass both flags for one file, because `commit-scope.sh` rejects overlap. Use the `[PR feedback]` type, the `Ref: {PR_COMMENT_URL}` footer, and the `Ignored Feedback:` section when any item was declined. A failed check writes no message. On the `--scratchpad` path, create no final message: `/tackle-scratchpad-block` writes one per block, and `/commit-plan` stops when two messages take the same hunk. When every item was declined, skip `/commit-msg` and end the flow, even when unrelated staged or unstaged changes exist.
+Run `/commit-msg` once after the checks pass, scoped to the accepted feedback change set. Pass `--path "<file>"` for each file whose whole change comes from the accepted feedback, including a new untracked file. Pass `--patch "<patch-file>"` instead for a file that also holds unrelated edits, and write that patch file with only the feedback hunks at a path from `target-path.sh --type commit-msgs --ext patch --description "<text>"`. Never pass both flags for one file, because `commit-scope.sh` rejects overlap. Use the `[PR feedback]` type, the `Ref: {PR_COMMENT_URL}` footer, and the `Ignored Feedback:` section when any item was declined. A failed check writes no message. On the `--scratchpad` path, create no final message: `/tackle-scratchpad-block` writes one per block, and `/commit-plan` stops when two messages take the same hunk. When every item was declined, skip `/commit-msg` and end the flow, even when unrelated staged or unstaged changes exist.
 
 ### Commit Message Format for PR Feedback
 

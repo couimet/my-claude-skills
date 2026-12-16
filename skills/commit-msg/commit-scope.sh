@@ -48,10 +48,10 @@
 # Exit codes:
 #   0  — the diff or the record is on stdout
 #   1  — error (see stderr): J001 usage, J002 not in a git repository or no
-#        HEAD commit, J003 a path with no change, outside the repository,
-#        or not literal, J004 a patch file that is missing, holds no diff, or
-#        has a section with no readable file name, J005 a file in a path and
-#        in a patch file
+#        HEAD commit, J003 a path with no change, outside the repository, or
+#        not literal, or an untracked file that cannot be read or diffed,
+#        J004 a patch file that is missing, holds no diff, or has a section
+#        with no readable file name, J005 a file in a path and in a patch file
 
 set -euo pipefail
 
@@ -146,7 +146,7 @@ for f in ${patches[@]+"${patches[@]}"}; do
   [ -f "$f" ] || die "$ERR_PATCH" "patch file '$f' does not exist"
   grep -q '^diff --git ' "$f" || die "$ERR_PATCH" "patch file '$f' holds no 'diff --git' section"
   patch_names "$f" >/dev/null \
-    || die "$ERR_PATCH" "patch file '$f' has a section whose file name the script cannot read, such as a quoted name"
+    || die "$ERR_PATCH" "patch file '$f' has a section whose file name the script cannot read"
 done
 
 # --- Check that no file is in a path and in a patch ---
@@ -154,8 +154,8 @@ done
 # `done < <(...)` line of a loop as missed even when the loop runs.
 if [ "${#paths[@]}" -gt 0 ] && [ "${#patches[@]}" -gt 0 ]; then
   path_files="$(
-    git diff HEAD --name-only -- "${paths[@]}"
-    git ls-files --others --exclude-standard --full-name -- "${paths[@]}"
+    git diff HEAD --name-only -z -- "${paths[@]}" | tr '\0' '\n'
+    git ls-files --others --exclude-standard --full-name -z -- "${paths[@]}" | tr '\0' '\n'
   )"
   for f in "${patches[@]}"; do
     while IFS= read -r target; do
@@ -179,10 +179,13 @@ if [ "${#paths[@]}" -gt 0 ]; then
   git diff HEAD -- "${paths[@]}"
   while IFS= read -r new_file; do
     [ -n "$new_file" ] || continue
+    [ -r "$new_file" ] || die "$ERR_PATH" "untracked file '$new_file' cannot be read"
+    rc=0
     # git diff --no-index exits 1 when the files differ, which is the case
-    # for each new file.
-    git diff --no-index -- /dev/null "$new_file" || [ "$?" -eq 1 ]
-  done <<<"$(git ls-files --others --exclude-standard --full-name -- "${paths[@]}")"
+    # for each new file. Any other status is an error.
+    git diff --no-index -- /dev/null "$new_file" || rc=$?
+    [ "$rc" -le 1 ] || die "$ERR_PATH" "git diff failed on untracked file '$new_file'"
+  done <<<"$(git ls-files --others --exclude-standard --full-name -z -- "${paths[@]}" | tr '\0' '\n')"
 fi
 for f in ${patches[@]+"${patches[@]}"}; do
   sed -n '/^diff --git /,$p' "$f"

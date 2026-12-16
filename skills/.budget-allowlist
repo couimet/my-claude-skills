@@ -56,7 +56,7 @@ start-issue 18600
 # command, so the make check permission is not in the list. Step 9 now scopes
 # /commit-msg to the accepted feedback change set, so untracked files are
 # included and unrelated edits are excluded.
-tackle-pr-comment 17340
+tackle-pr-comment 17038
 finish-issue 16223
 release-article 15819
 

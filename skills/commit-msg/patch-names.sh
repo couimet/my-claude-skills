@@ -10,26 +10,69 @@
 #   - `diff --git a/<P> b/<P>`, when both sides name the same file;
 #   - `rename from`, `rename to`, `copy from`, and `copy to`;
 #   - `--- a/<P>` and `+++ b/<P>`, before the first hunk of the section.
-# Returns 2 when a section gives no name, such as a section whose names git
-# quoted (a name with a special character). Returns 2 also when git quoted a
-# `rename` or `copy` name, even when the other name of the section is readable.
-# The names of the other sections still print.
+# A name that git quoted (C style, in double quotes, with backslash escapes
+# and octal bytes such as \303\251) prints decoded.
+# Returns 2 when a section gives no name, for example when a quoted name does
+# not close. The names of the other sections still print.
 
 patch_names() {
   awk '
     # kcov-exclude-start
     function close_section() { if (open && !named) bad = 1 }
+
+    # decode <q> — print the text of a git-quoted name, without the quotes.
+    function decode(q,   out, i, c, v, digits, n) {
+      out = ""; i = 2; n = length(q)
+      while (i < n) {
+        c = substr(q, i, 1)
+        if (c != "\\") { out = out c; i++; continue }
+        i++; c = substr(q, i, 1)
+        if (c == "a") { out = out sprintf("%c", 7); i++ }
+        else if (c == "b") { out = out sprintf("%c", 8); i++ }
+        else if (c == "t") { out = out "\t"; i++ }
+        else if (c == "n") { out = out "\n"; i++ }
+        else if (c == "v") { out = out sprintf("%c", 11); i++ }
+        else if (c == "f") { out = out sprintf("%c", 12); i++ }
+        else if (c == "r") { out = out sprintf("%c", 13); i++ }
+        else if (c == "\\" || c == "\"") { out = out c; i++ }
+        else if (c ~ /^[0-7]$/) {
+          v = 0; digits = 0
+          while (digits < 3 && substr(q, i, 1) ~ /^[0-7]$/) {
+            v = v * 8 + substr(q, i, 1); i++; digits++
+          }
+          out = out sprintf("%c", v)
+        }
+        else { out = out c; i++ }
+      }
+      return out
+    }
+
+    # try_pair <left> <right> — print the path when the two sides of a
+    # `diff --git` line name the same file. A quoted side must close.
+    function try_pair(l, r,   lq, rq) {
+      lq = (substr(l, 1, 1) == "\"")
+      rq = (substr(r, 1, 1) == "\"")
+      if (lq && (length(l) < 2 || substr(l, length(l), 1) != "\"")) return 0
+      if (rq && (length(r) < 2 || substr(r, length(r), 1) != "\"")) return 0
+      if (lq) l = decode(l)
+      if (rq) r = decode(r)
+      if (substr(l, 1, 2) == "a/" && substr(r, 1, 2) == "b/" && substr(l, 3) == substr(r, 3)) {
+        print substr(l, 3); named = 1; return 1
+      }
+      return 0
+    }
+
     /^diff --git / {
       close_section()
       open = 1; named = 0; header = 1
       s = substr($0, 12)
-      n = length(s)
-      if (n % 2 == 1 && n >= 7) {
-        half = (n - 5) / 2
-        p = substr(s, 3, half)
-        if (substr(s, 1, 2) == "a/" && substr(s, 3 + half, 3) == " b/" && substr(s, 6 + half) == p) {
-          print p; named = 1
-        }
+      start = 1
+      while (1) {
+        rel = index(substr(s, start), " ")
+        if (rel == 0) break
+        pos = start + rel - 1
+        if (try_pair(substr(s, 1, pos - 1), substr(s, pos + 1))) break
+        start = pos + 1
       }
       next
     }
@@ -37,11 +80,30 @@ patch_names() {
     /^@@/ || /^GIT binary patch/ || /^Binary files / { header = 0; next }
     /^(rename|copy) (from|to) / {
       p = $0; sub(/^(rename|copy) (from|to) /, "", p)
-      if (substr(p, 1, 1) == "\"") { bad = 1; next }
+      if (substr(p, 1, 1) == "\"") {
+        if (length(p) < 2 || substr(p, length(p), 1) != "\"") { bad = 1; next }
+        p = decode(p)
+      }
       print p; named = 1; next
     }
-    /^--- a\// { print substr($0, 7); named = 1; next }
-    /^\+\+\+ b\// { print substr($0, 7); named = 1; next }
+    /^--- / {
+      p = substr($0, 5); sub(/\t$/, "", p)
+      if (substr(p, 1, 1) == "\"") {
+        if (length(p) < 2 || substr(p, length(p), 1) != "\"") { bad = 1; next }
+        p = decode(p)
+      }
+      if (substr(p, 1, 2) == "a/") { print substr(p, 3); named = 1 }
+      next
+    }
+    /^\+\+\+ / {
+      p = substr($0, 5); sub(/\t$/, "", p)
+      if (substr(p, 1, 1) == "\"") {
+        if (length(p) < 2 || substr(p, length(p), 1) != "\"") { bad = 1; next }
+        p = decode(p)
+      }
+      if (substr(p, 1, 2) == "b/") { print substr(p, 3); named = 1 }
+      next
+    }
     END { close_section(); exit(bad ? 2 : 0) }
   ' "$1" | sort -u # kcov-exclude-end
   return "${PIPESTATUS[0]}"

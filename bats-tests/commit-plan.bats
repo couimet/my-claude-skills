@@ -471,7 +471,7 @@ run_plan() {
   [[ "$output" == *"excluded: $TEST_TEMP_DIR/one/commit-msgs/m1.txt has no entry left"* ]] || false
 }
 
-@test "commit-plan: a patch with a quoted rename name holds its message under --exclude" {
+@test "commit-plan: a patch with a quoted rename name is excluded with its path" {
   session "$S1" one
   row "$S1" idle
   printf 'x\n' > "logs/old	.txt"
@@ -483,7 +483,7 @@ run_plan() {
   run_plan --exclude logs
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "Plan for $REPO: 0 commits" ]
-  [[ "$output" == *"held: excluded $TEST_TEMP_DIR/one/commit-msgs/m1.txt"*"a file name is unreadable"* ]] || false
+  [[ "$output" == *"excluded: patch $TEST_TEMP_DIR/quoted.patch from $TEST_TEMP_DIR/one/commit-msgs/m1.txt"* ]] || false
 }
 
 @test "commit-plan: a patch with a quoted name and a path of another message stop with U005" {
@@ -499,7 +499,7 @@ run_plan() {
   message two m2 202611111000 "path logs"
   run_plan
   [ "$status" -eq 1 ]
-  [[ "$output" == *"U005"*"is unreadable"* ]] || false
+  [[ "$output" == *"U005"*"holds file"* ]] || false
   [[ "$output" == *"m1.txt"* ]] || false
   [[ "$output" == *"m2.txt"* ]] || false
 }
