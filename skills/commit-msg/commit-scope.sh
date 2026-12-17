@@ -30,7 +30,13 @@
 # of the flags, with each path as the caller gave it:
 #
 #   # scope: path <path>
-#   # scope: patch <file>
+#   # scope: blob <hash> <file>
+#
+# <hash> is `git hash-object --no-filters <file>` when the record prints.
+# /commit-plan holds the message when the patch file no longer has that hash,
+# so a patch that changes after the message is never staged under it. The
+# hash holds no space, so the file name after it can hold spaces. /commit-plan
+# still reads the older `# scope: patch <file>` line, which has no hash.
 #
 # /commit-msg writes these lines at the top of the message file, and
 # /commit-plan reads them. `git -c core.commentChar='#' commit --cleanup=strip`
@@ -185,7 +191,11 @@ fi
 # --- Output ---
 if [ "$record" -eq 1 ]; then
   for i in "${!kinds[@]}"; do
-    printf '# scope: %s %s\n' "${kinds[$i]}" "${values[$i]}"
+    if [ "${kinds[$i]}" = "patch" ]; then
+      printf '# scope: blob %s %s\n' "$(git hash-object --no-filters -- "${values[$i]}")" "${values[$i]}"
+    else
+      printf '# scope: %s %s\n' "${kinds[$i]}" "${values[$i]}"
+    fi
   done
   exit 0
 fi

@@ -87,7 +87,7 @@ Before creating the scratchpad, assess if the feedback is clear enough to act on
 
 Before drafting, restate the rules that apply to this document: hard-wrap and reference rules from `/prose-style`, and the Output Anchors block below. Then re-read the comment thread, the linked code, and any files explored in Step 3. Decide ACCEPT or IGNORE on each feedback item with the actual code in mind. The analysis is the highest-leverage artifact this skill produces.
 
-**Grill before writing anything.** Work the analysis and action plan out in-session and run `/g2q` on it as a topic, focused on the ACCEPT/IGNORE decisions and the action-plan step ordering. Do not write a draft file first: it costs output tokens and buys nothing on the common path, where grilling raises no questions and the working document is written seconds later. It grills the draft for genuinely open ambiguities (applying the trigger predicate at the top of `/g2q`, the single source of trigger truth), resolves the questions-file path itself and writes the wave when it finds any, and reports whether any were raised and, when raised, whether the run is paused or complete. The report gates how the working document is created in 5a/5b:
+**Grill before writing anything.** Work the analysis and action plan out in-session and run `/g2q` on it as a topic, focused on the ACCEPT/IGNORE decisions and the action-plan step ordering. Do not write a draft file first. It grills the draft for genuinely open ambiguities (applying the trigger predicate at the top of `/g2q`, the single source of trigger truth), resolves the questions-file path itself and writes the wave when it finds any, and reports whether any were raised and, when raised, whether the run is paused or complete. The report gates how the working document is created in 5a/5b:
 
 - If grilling raised questions, create the note/scratchpad only as a pending stub (see 5a/5b): it MUST start with the banner `Production of this plan awaits answers to the questions in <absolute questions file path>, which will affect the plan.`, followed by the shape marker and the analysis outline, and MUST NOT contain the finalized analysis and action plan. The shape marker is `<!-- finalize: kind=note -->`, or `<!-- finalize: kind=scratchpad step_addresses=true -->` on the opt-in path. The stub is the only written record of the reasoning while the grill is open, so the outline must carry enough of it for a later session to resume. Then continue to Step 6. A paused report (the newest wave file ends with questions held for a later wave) still counts as raised: create the stub exactly this way, since answers are pending, and Step 7 re-grills between answer waves before finalizing.
 - If grilling raised nothing, create the full working document per 5a/5b, then continue to Step 6.
@@ -97,14 +97,9 @@ Choose the working-document type based on whether formal step tracking is reques
 - **Default (`/note`):** use this unless the user explicitly opted in. Produces a lightweight, freeform analysis + action plan.
 - **Opt-in (`/scratchpad`):** triggered when `$ARGUMENTS` contains `--scratchpad`, or when the user's invoking message contains a natural-language opt-in phrase ("use a scratchpad", "with step tracking", "formal plan", "track steps"). Produces a scratchpad with a JSON step block (including `addresses` fields) so `/tackle-scratchpad-block` can drive execution.
 
-Use description: `pr-{PR_NUMBER}-{COMMENT_TYPE}-{COMMENT_ID}`
+Use description: `pr-{PR_NUMBER}-{COMMENT_TYPE}-{COMMENT_ID}`, where `{COMMENT_TYPE}` is `review`, `discussion`, or `issuecomment`, and `{COMMENT_ID}` is the numeric ID from the URL.
 
-Where:
-
-- `{COMMENT_TYPE}` is: `review`, `discussion`, or `issuecomment`
-- `{COMMENT_ID}` is the numeric ID from the URL (e.g., `3647271799`, `2680237139`, `987654`)
-
-**Naming convention:** use letters (A, B, C) for feedback items in text headings. When the opt-in path applies, use `S001`, `S002` IDs for implementation steps in the JSON block. This avoids confusion when referencing "Feedback B" vs "S002".
+**Naming convention:** use letters (A, B, C) for feedback items in text headings. When the opt-in path applies, use `S001`, `S002` IDs for implementation steps in the JSON block.
 
 ### 5a. Default path: `/note`
 
@@ -215,7 +210,7 @@ This skill's specifics: the document is the analysis and action plan, the answer
 
 ## Step 9: Create the Commit Message
 
-Run `/commit-msg` once after the checks pass, scoped to the accepted feedback change set. Write one patch file for each file that the accepted feedback changes, with only the feedback hunks: `git diff HEAD -- "<file>"` for a tracked file, and `git diff --no-index -- /dev/null "<file>"` for an untracked file. Resolve each patch file path with `target-path.sh --type commit-msgs --ext patch --description "<text>"`, and pass `--patch "<patch-file>"` for each one. A patch fixes the content at message creation, so a later edit by another session is not staged. Use the `[PR feedback]` type, the `Ref: {PR_COMMENT_URL}` footer, and the `Ignored Feedback:` section when any item was declined. A failed check writes no message. On the `--scratchpad` path, create no final message: `/tackle-scratchpad-block` writes one per block, and `/commit-plan` stops when two messages take the same hunk. When every item was declined, skip `/commit-msg` and end the flow, even when unrelated staged or unstaged changes exist.
+Run `/commit-msg` once after the checks pass, scoped to the accepted feedback change set. Write one patch file for each file that the accepted feedback changes, with only the feedback hunks: `git diff --binary HEAD -- ":(literal)<file>"` for a tracked file, and `git diff --binary --no-index -- /dev/null "<file>"` for an untracked file. Resolve each patch file path with `target-path.sh --type commit-msgs --ext patch --description "<text>"`, and pass `--patch "<patch-file>"` for each one. A patch fixes the content at message creation, so a later edit by another session is not staged. Use the `[PR feedback]` type, the `Ref: {PR_COMMENT_URL}` footer, and the `Ignored Feedback:` section when any item was declined. A failed check writes no message. On the `--scratchpad` path, create no final message: `/tackle-scratchpad-block` writes one per block, and `/commit-plan` stops when two messages take the same hunk. When every item was declined, skip `/commit-msg` and end the flow, even when unrelated staged or unstaged changes exist.
 
 ### Commit Message Format for PR Feedback
 

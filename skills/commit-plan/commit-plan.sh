@@ -30,7 +30,8 @@
 #
 # The messages. Each *.txt file in <folder>/commit-msgs/ of an idle session.
 # The scope of a message is its leading `# scope: path <path>` and
-# `# scope: patch <file>` lines (commit-scope.sh writes them). A relative
+# `# scope: blob <hash> <file>` lines (commit-scope.sh writes them), and the
+# older `# scope: patch <file>` line, which has no hash. A relative
 # path or patch file is relative to the repository root. A file with no
 # scope line is counted on one `unscoped:` line for each folder. The state of
 # each scope entry:
@@ -39,9 +40,12 @@
 #   patch  pending when it applies to the tree of HEAD; committed when it
 #          applies there in reverse; stale when neither, or when it is
 #          missing.
+#   blob   as patch, and changed when `git hash-object --no-filters` of the
+#          file is not <hash>; stale when <hash> is not 40 or 64 hex digits.
 # A message is in the plan when each entry is pending. With each entry
 # committed it is skipped with no line. With a stale entry it is listed as
-# `held: stale`. With some entries committed and some pending, it is listed
+# `held: stale`. With a changed entry it is listed as `held: changed`. With
+# some entries committed and some pending, it is listed
 # as `held: partial`, with the committed entries.
 #
 # The exclusions. An --exclude path drops each path entry at or under it, and
@@ -80,7 +84,9 @@
 # The `-c core.commentChar='#'` makes git strip the `# scope:` lines whatever
 # comment character the repository sets. A line has the `git add` part only
 # when the message has a path, and the `git apply --cached` part only when it
-# has a patch. The "Not in the plan:" block prints only when it has an item.
+# has a patch. Each patch with a hash gets a test first,
+# `[ "$(git hash-object --no-filters -- '<patch>')" = '<hash>' ]`, so a patch
+# that changes after the plan stops the line. The "Not in the plan:" block prints only when it has an item.
 #
 # Exit codes:
 #   0  — the plan is on stdout, possibly with no commit
@@ -198,6 +204,15 @@ quote() {
   printf "'%s'" "${1//\'/\'\\\'\'}"
 }
 
+# hash_ok <kind> <hash> — 0 unless a blob entry has a hash that is not 40
+# or 64 lowercase hex digits. The printed line holds the hash, so no other
+# text can reach the shell of the user.
+hash_ok() {
+  [ "$1" = "blob" ] || return 0
+  case "$2" in "" | *[!0-9a-f]*) return 1 ;; esac
+  [ "${#2}" -eq 40 ] || [ "${#2}" -eq 64 ]
+}
+
 # patch_files <patch> — print the files of a patch, one per line, relative
 # to the root. A section with no readable name prints nothing. Use it only
 # where a missing name is safe; U005 calls patch_names for its status.
@@ -312,6 +327,7 @@ plan=()
 m_msgs=()
 m_paths=()
 m_patches=()
+m_hashes=()
 for folder in ${folders[@]+"${folders[@]}"}; do
   unscoped=0
   for msg in "$folder"/commit-msgs/*.txt; do
@@ -319,7 +335,7 @@ for folder in ${folders[@]+"${folders[@]}"}; do
     entries=()
     while IFS= read -r line; do
       case "$line" in
-        "# scope: path "* | "# scope: patch "*) entries+=("${line#\# scope: }") ;;
+        "# scope: path "* | "# scope: patch "* | "# scope: blob "*) entries+=("${line#\# scope: }") ;;
         *) break ;;
       esac
     done <<<"$(cat "$msg")"
@@ -330,15 +346,20 @@ for folder in ${folders[@]+"${folders[@]}"}; do
     pending=()
     committed=()
     stale=()
+    changed=()
     for e in "${entries[@]}"; do
       kind="${e%% *}"
       value="${e#* }"
+      hash=""
+      if [ "$kind" = "blob" ]; then hash="${value%% *}"; value="${value#* }"; fi
       if [ "$kind" = "path" ]; then
         if path_changed "$(rel "$value")"; then pending+=("$e"); else committed+=("$e"); fi
       else
         f="$(abs "$value")"
-        if [ ! -f "$f" ]; then
+        if [ ! -f "$f" ] || ! hash_ok "$kind" "$hash"; then
           stale+=("$e")
+        elif [ -n "$hash" ] && [ "$(git hash-object --no-filters -- "$f")" != "$hash" ]; then
+          changed+=("$e")
         elif GIT_INDEX_FILE="$head_index" git apply --cached --check "$f" 2>/dev/null; then
           pending+=("$e")
         elif GIT_INDEX_FILE="$head_index" git apply --cached --check -R "$f" 2>/dev/null; then
@@ -352,6 +373,10 @@ for folder in ${folders[@]+"${folders[@]}"}; do
       notes+=("held: stale $msg (a patch is missing, or applies to HEAD neither way: ${stale[*]})")
       continue
     fi
+    if [ "${#changed[@]}" -gt 0 ]; then
+      notes+=("held: changed $msg (a patch is not the one the message names: ${changed[*]})")
+      continue
+    fi
     [ "${#pending[@]}" -gt 0 ] || continue
     if [ "${#committed[@]}" -gt 0 ]; then
       notes+=("held: partial $msg (no change: ${committed[*]})")
@@ -359,11 +384,14 @@ for folder in ${folders[@]+"${folders[@]}"}; do
     fi
     paths_of=""
     patches_of=""
+    hashes_of=""
     drops=()
     split=()
     for e in "${pending[@]}"; do
       kind="${e%% *}"
       value="${e#* }"
+      hash="-"
+      if [ "$kind" = "blob" ]; then hash="${value%% *}"; value="${value#* }"; fi
       dropped=0
       for x in ${excludes[@]+"${excludes[@]}"}; do
         xr="$(rel "$x")"
@@ -401,6 +429,7 @@ for folder in ${folders[@]+"${folders[@]}"}; do
         paths_of="$paths_of$(rel "$value")"$'\n'
       else
         patches_of="$patches_of$(abs "$value")"$'\n'
+        hashes_of="$hashes_of$hash"$'\n'
       fi
     done
     if [ "${#split[@]}" -gt 0 ]; then
@@ -416,6 +445,7 @@ for folder in ${folders[@]+"${folders[@]}"}; do
     m_msgs+=("$msg")
     m_paths+=("$paths_of")
     m_patches+=("$patches_of")
+    m_hashes+=("$hashes_of")
   done
   [ "$unscoped" -eq 0 ] || notes+=("unscoped: $unscoped message files with no scope line in $folder/commit-msgs")
 done
@@ -531,11 +561,17 @@ for k in ${ordered[@]+"${ordered[@]}"}; do
     line="$line git add --$add"
     sep=" &&"
   fi
-  while IFS= read -r patch; do
+  # A patch with a recorded hash gets a hash test first, so a patch that
+  # changes after the plan stops the line before it stages anything.
+  while IFS= read -r patch <&3 && IFS= read -r hash <&4; do
     [ -n "$patch" ] || continue
+    if [ "$hash" != "-" ]; then
+      line="$line$sep [ \"\$(git hash-object --no-filters -- $(quote "$patch"))\" = $(quote "$hash") ]"
+      sep=" &&"
+    fi
     line="$line$sep git -C $(quote "$top") apply --cached $(quote "$patch")"
     sep=" &&"
-  done <<<"${m_patches[$k]}"
+  done 3<<<"${m_patches[$k]}" 4<<<"${m_hashes[$k]}"
   echo "$line$sep git -c core.commentChar='#' commit --cleanup=strip -F $(quote "$msg")"
 done
 if [ "${#notes[@]}" -gt 0 ]; then

@@ -81,8 +81,16 @@ patch_of() {
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 3 ]
   [ "${lines[0]}" = "# scope: path b" ]
-  [ "${lines[1]}" = "# scope: patch $TEST_TEMP_DIR/p.patch" ]
+  [ "${lines[1]}" = "# scope: blob $(git hash-object --no-filters -- "$TEST_TEMP_DIR/p.patch") $TEST_TEMP_DIR/p.patch" ]
   [ "${lines[2]}" = "# scope: path d" ]
+}
+
+@test "commit-scope: --record keeps a patch file name with a space after the hash" {
+  sed -i.bak 's/^1$/one/' shared.txt && rm shared.txt.bak
+  patch_of shared.txt "$TEST_TEMP_DIR/my p.patch"
+  run "$SCRIPT" --record --patch "$TEST_TEMP_DIR/my p.patch"
+  [ "$status" -eq 0 ]
+  [[ "$output" =~ ^"# scope: blob "[0-9a-f]{40}" $TEST_TEMP_DIR/my p.patch"$ ]] || false
 }
 
 @test "commit-scope: a relative path means the same file from a subdirectory" {

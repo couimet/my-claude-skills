@@ -46,7 +46,8 @@ teardown() {
 @test "tackle-pr-comment: the commit-message step scopes the call to the accepted feedback" {
   STEP9_SECTION=$(sed -n '/^## Step 9: Create the Commit Message/,/^### Commit Message Format/p' "$SKILL")
   printf '%s\n' "$STEP9_SECTION" | grep -q -- "--patch"
-  printf '%s\n' "$STEP9_SECTION" | grep -q -- "git diff --no-index"
+  printf '%s\n' "$STEP9_SECTION" | grep -q -- "git diff --binary --no-index"
+  printf '%s\n' "$STEP9_SECTION" | grep -qF -- 'git diff --binary HEAD -- ":(literal)<file>"'
   printf '%s\n' "$STEP9_SECTION" | grep -q -- "--ext patch"
   ! printf '%s\n' "$STEP9_SECTION" | grep -q -- "--path"
 }

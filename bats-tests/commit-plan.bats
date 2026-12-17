@@ -306,6 +306,64 @@ run_plan() {
   [[ "$output" != *"# scope:"* ]] || false
 }
 
+# blob_of <patch> — print the `blob <hash> <patch>` scope entry of <patch>,
+# as commit-scope.sh --record writes it.
+blob_of() {
+  printf 'blob %s %s' "$(git hash-object --no-filters -- "$1")" "$1"
+}
+
+@test "commit-plan: a blob entry gets a hash test before its apply, and the line commits" {
+  session "$S1" one
+  row "$S1" idle
+  shared_patches
+  git checkout -q -- shared.txt
+  hash="$(git hash-object --no-filters -- "$TEST_TEMP_DIR/top.patch")"
+  message one top 202611110900 "$(blob_of "$TEST_TEMP_DIR/top.patch")"
+  run_plan
+  [ "$status" -eq 0 ]
+  [ "${lines[1]}" = "! [ \"\$(git hash-object --no-filters -- '$TEST_TEMP_DIR/top.patch')\" = '$hash' ] && git -C '$REPO' apply --cached '$TEST_TEMP_DIR/top.patch' && git -c core.commentChar='#' commit --cleanup=strip -F '$TEST_TEMP_DIR/one/commit-msgs/top.txt'" ]
+  bash -c "${lines[1]#! }"
+  [ "$(git rev-list --count HEAD)" -eq 2 ]
+}
+
+@test "commit-plan: a blob patch that changes after the message is held as changed" {
+  session "$S1" one
+  row "$S1" idle
+  shared_patches
+  message one top 202611110900 "$(blob_of "$TEST_TEMP_DIR/top.patch")"
+  cp "$TEST_TEMP_DIR/bottom.patch" "$TEST_TEMP_DIR/top.patch"
+  run_plan
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Plan for $REPO: 0 commits" ]
+  [[ "$output" == *"held: changed $TEST_TEMP_DIR/one/commit-msgs/top.txt"* ]] || false
+}
+
+@test "commit-plan: a blob patch that changes after the plan stops the printed line" {
+  session "$S1" one
+  row "$S1" idle
+  shared_patches
+  git checkout -q -- shared.txt
+  message one top 202611110900 "$(blob_of "$TEST_TEMP_DIR/top.patch")"
+  run_plan
+  [ "$status" -eq 0 ]
+  cp "$TEST_TEMP_DIR/bottom.patch" "$TEST_TEMP_DIR/top.patch"
+  run bash -c "${lines[1]#! }"
+  [ "$status" -ne 0 ]
+  [ "$(git rev-list --count HEAD)" -eq 1 ]
+  git diff --cached --quiet
+}
+
+@test "commit-plan: a blob entry whose hash is not hex is held as stale" {
+  session "$S1" one
+  row "$S1" idle
+  shared_patches
+  message one top 202611110900 "blob x];touch${IFS:0:1}pwned;[ $TEST_TEMP_DIR/top.patch"
+  run_plan
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"held: stale $TEST_TEMP_DIR/one/commit-msgs/top.txt"* ]] || false
+  [[ "$output" != *"! "* ]] || false
+}
+
 @test "commit-plan: a printed patch line run from a subdirectory stages the files outside it" {
   session "$S1" one
   row "$S1" idle
