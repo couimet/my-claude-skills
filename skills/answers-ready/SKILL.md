@@ -72,7 +72,7 @@ It prints the pending stub of this grill, or nothing. The wave's identity line n
 ## Step 3b: Act on a working document's decisions
 
 - **`UNACKNOWLEDGED:` above zero.** **Stop.** Name the feedback items the classifier listed and wait. A standing marker never means the user agreed; it means they have not looked, and an ACCEPT acted on unread is a change nobody approved.
-- **`UNACKNOWLEDGED: 0`.** Every decision is acknowledged. Report that, then continue with the work that was waiting: for `/tackle-pr-comment` that is its Step 8, which asks about a commit message and then implements the ACCEPTs.
+- **`UNACKNOWLEDGED: 0`.** Every decision is acknowledged. Report that, then continue with the work that was waiting: for `/tackle-pr-comment`, Step 8 implements the ACCEPTs and Step 9 writes the commit message after the checks pass.
 
 ## Step 4: Finalizing a pending stub
 
