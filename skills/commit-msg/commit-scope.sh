@@ -57,8 +57,8 @@
 #        HEAD commit, J003 a path with no change, outside the repository, or
 #        not literal, or an untracked file that cannot be read, has a newline
 #        in its name, or cannot be diffed,
-#        J004 a patch file that is missing, holds no diff, or has a section
-#        with no readable file name, J005 a file in a path and in a patch file
+#        J004 a patch file that is missing, holds no diff, has a section
+#        with no readable file name, or cannot be hashed, J005 a file in a path and in a patch file
 
 set -euo pipefail
 
@@ -190,9 +190,18 @@ fi
 
 # --- Output ---
 if [ "$record" -eq 1 ]; then
+  # Hash each patch before the first line prints, so a patch that goes away
+  # after its check gives J004 and no record, not a record with no hash.
+  hashes=()
+  for i in "${!kinds[@]}"; do
+    hashes[i]=""
+    [ "${kinds[$i]}" = "patch" ] || continue
+    hashes[i]="$(git hash-object --no-filters -- "${values[$i]}" 2>/dev/null)" \
+      || die "$ERR_PATCH" "patch file '${values[$i]}' cannot be hashed"
+  done
   for i in "${!kinds[@]}"; do
     if [ "${kinds[$i]}" = "patch" ]; then
-      printf '# scope: blob %s %s\n' "$(git hash-object --no-filters -- "${values[$i]}")" "${values[$i]}"
+      printf '# scope: blob %s %s\n' "${hashes[$i]}" "${values[$i]}"
     else
       printf '# scope: %s %s\n' "${kinds[$i]}" "${values[$i]}"
     fi

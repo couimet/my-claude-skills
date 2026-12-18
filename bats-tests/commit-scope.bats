@@ -90,7 +90,25 @@ patch_of() {
   patch_of shared.txt "$TEST_TEMP_DIR/my p.patch"
   run "$SCRIPT" --record --patch "$TEST_TEMP_DIR/my p.patch"
   [ "$status" -eq 0 ]
-  [[ "$output" =~ ^"# scope: blob "[0-9a-f]{40}" $TEST_TEMP_DIR/my p.patch"$ ]] || false
+  [ "$output" = "# scope: blob $(git hash-object --no-filters -- "$TEST_TEMP_DIR/my p.patch") $TEST_TEMP_DIR/my p.patch" ]
+}
+
+@test "commit-scope: --record prints no record when a patch cannot be hashed" {
+  echo b2 >> b
+  sed -i.bak 's/^1$/one/' shared.txt && rm shared.txt.bak
+  patch_of shared.txt "$TEST_TEMP_DIR/p.patch"
+  mkdir -p "$TEST_TEMP_DIR/bin"
+  real_git="$(command -v git)"
+  cat > "$TEST_TEMP_DIR/bin/git" <<STUB
+#!/usr/bin/env bash
+[ "\$1" = hash-object ] && exit 128
+exec "$real_git" "\$@"
+STUB
+  chmod +x "$TEST_TEMP_DIR/bin/git"
+  PATH="$TEST_TEMP_DIR/bin:$PATH" run "$SCRIPT" --record --path b --patch "$TEST_TEMP_DIR/p.patch"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"J004"* ]] || false
+  [[ "$output" != *"# scope:"* ]] || false
 }
 
 @test "commit-scope: a relative path means the same file from a subdirectory" {

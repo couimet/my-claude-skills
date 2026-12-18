@@ -46,14 +46,15 @@ teardown() {
 @test "tackle-pr-comment: the commit-message step scopes the call to the accepted feedback" {
   STEP9_SECTION=$(sed -n '/^## Step 9: Create the Commit Message/,/^### Commit Message Format/p' "$SKILL")
   printf '%s\n' "$STEP9_SECTION" | grep -q -- "--patch"
-  printf '%s\n' "$STEP9_SECTION" | grep -q -- "git diff --binary --no-index"
-  printf '%s\n' "$STEP9_SECTION" | grep -qF -- 'git diff --binary HEAD -- ":(literal)<file>"'
+  printf '%s\n' "$STEP9_SECTION" | grep -qF -- 'make-patch.sh "<file>" "<patch-file>"'
+  [[ "$STEP9_SECTION" != *"git diff"* ]] || false
   printf '%s\n' "$STEP9_SECTION" | grep -q -- "--ext patch"
   ! printf '%s\n' "$STEP9_SECTION" | grep -q -- "--path"
 }
 
 @test "tackle-pr-comment: allowed-tools has no wildcard issue route and names the wrapper" {
   TOOLS=$(grep "^allowed-tools:" "$SKILL")
+  [[ "$TOOLS" == *"Bash(*/skills/commit-msg/make-patch.sh *)"* ]] || false
   [[ "$TOOLS" != *"Bash(gh api repos/*/*/issues/*)"* ]] || false
   [[ "$TOOLS" == *"Bash(*/skills/tackle-pr-comment/issue-comments.sh *)"* ]] || false
 }

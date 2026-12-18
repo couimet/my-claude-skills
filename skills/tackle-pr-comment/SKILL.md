@@ -4,7 +4,7 @@ version: 2026.12.02@ee48e91
 description: Tackle a PR comment - analyze feedback, explore code, and create implementation working document
 argument-hint: <pr-comment-url> [--scratchpad]
 skill-kind: composite
-allowed-tools: Read, Glob, Grep, Write, AskUserQuestion, Bash(*/skills/issue-context/branch-issue-id.sh *), Bash(git diff *), Bash(git hash-object *), Bash(*/skills/commit-msg/commit-scope.sh *), Bash(gh api repos/*/*/pulls/*/reviews/*), Bash(gh api repos/*/*/pulls/comments/*), Bash(gh api repos/*/*/issues/comments/*), Bash(gh api repos/*/*/pulls/*/comments*), Bash(*/skills/tackle-pr-comment/issue-comments.sh *), Bash(mkdir -p *), Bash(date *), Bash(*/skills/issue-context/target-path.sh *), Bash(*/skills/issue-context/get-issue-folder-path.sh *), Bash(*/skills/issue-context/claude-work-root.sh *), Bash(*/skills/question/extract-answers.sh *), Bash(*/skills/answers-ready/find-waves.sh *), Bash(*/skills/prose-style/check-prose.sh *), Bash(*/skills/issue-context/skill-version.sh *), Bash(*/skills/answers-ready/classify-ack.sh *)
+allowed-tools: Read, Glob, Grep, Write, AskUserQuestion, Bash(*/skills/issue-context/branch-issue-id.sh *), Bash(git diff *), Bash(git hash-object *), Bash(*/skills/commit-msg/commit-scope.sh *), Bash(*/skills/commit-msg/make-patch.sh *), Bash(gh api repos/*/*/pulls/*/reviews/*), Bash(gh api repos/*/*/pulls/comments/*), Bash(gh api repos/*/*/issues/comments/*), Bash(gh api repos/*/*/pulls/*/comments*), Bash(*/skills/tackle-pr-comment/issue-comments.sh *), Bash(mkdir -p *), Bash(date *), Bash(*/skills/issue-context/target-path.sh *), Bash(*/skills/issue-context/get-issue-folder-path.sh *), Bash(*/skills/issue-context/claude-work-root.sh *), Bash(*/skills/question/extract-answers.sh *), Bash(*/skills/answers-ready/find-waves.sh *), Bash(*/skills/prose-style/check-prose.sh *), Bash(*/skills/issue-context/skill-version.sh *), Bash(*/skills/answers-ready/classify-ack.sh *)
 ---
 
 # Tackle PR Comment
@@ -55,21 +55,7 @@ Fetch the review directly - reviews are standalone with their body containing th
 
 ## Step 3: Analyze and Explore Code
 
-1. **Identify code references** in the comment(s):
-   - File paths mentioned
-   - Line numbers referenced
-   - Function/class names discussed
-
-2. **Explore the codebase**:
-   - Read the referenced files
-   - Understand the current implementation
-   - Look at related code that might be affected
-   - Check existing tests
-
-3. **Understand the reviewer's concern**:
-   - What is the core issue or suggestion?
-   - Is this about correctness, style, performance, or architecture?
-   - What outcome does the reviewer want?
+Find the file paths, lines, and functions that the comment names. Read them, the code they affect, and their tests. Then state the reviewer's core concern and the outcome the reviewer wants.
 
 ## Step 4: Assess Clarity
 
@@ -146,8 +132,6 @@ Use `/scratchpad` with the description above. When the grilling gate raised ques
 - Omit `finish_issue_on_complete` (it is `false` by default for ad-hoc scratchpads).
 - Add an `addresses` field to each step listing the feedback item letters it resolves (e.g. `"addresses": ["A", "C"]`).
 
-Formatting: see `/prose-style` for hard-wrap, code-reference, and GitHub-reference rules.
-
 ### Output Anchors
 
 Deliverable: a single text file containing the analysis of each feedback item and the action plan.
@@ -210,7 +194,7 @@ This skill's specifics: the document is the analysis and action plan, the answer
 
 ## Step 9: Create the Commit Message
 
-Run `/commit-msg` once after the checks pass, scoped to the accepted feedback change set. Write one patch file for each file that the accepted feedback changes, with only the feedback hunks: `git diff --binary HEAD -- ":(literal)<file>"` for a tracked file, and `git diff --binary --no-index -- /dev/null "<file>"` for an untracked file. Resolve each patch file path with `target-path.sh --type commit-msgs --ext patch --description "<text>"`, and pass `--patch "<patch-file>"` for each one. A patch fixes the content at message creation, so a later edit by another session is not staged. Use the `[PR feedback]` type, the `Ref: {PR_COMMENT_URL}` footer, and the `Ignored Feedback:` section when any item was declined. A failed check writes no message. On the `--scratchpad` path, create no final message: `/tackle-scratchpad-block` writes one per block, and `/commit-plan` stops when two messages take the same hunk. When every item was declined, skip `/commit-msg` and end the flow, even when unrelated staged or unstaged changes exist.
+Run `/commit-msg` once after the checks pass, scoped to the accepted feedback change set. For each file that the accepted feedback changes, resolve a path with `target-path.sh --type commit-msgs --ext patch --description "<text>"`, write the patch with `make-patch.sh "<file>" "<patch-file>"`, keep only the feedback hunks in it, and pass `--patch "<patch-file>"`. A patch fixes the content at message creation, so a later edit by another session is not staged. Use the `[PR feedback]` type, the `Ref: {PR_COMMENT_URL}` footer, and the `Ignored Feedback:` section when any item was declined. A failed check writes no message. On the `--scratchpad` path, create no final message: `/tackle-scratchpad-block` writes one per block, and `/commit-plan` stops when two messages take the same hunk. When every item was declined, skip `/commit-msg` and end the flow, even when unrelated staged or unstaged changes exist.
 
 ### Commit Message Format for PR Feedback
 

@@ -552,26 +552,28 @@ for k in ${ordered[@]+"${ordered[@]}"}; do
   msg="${m_msgs[$k]}"
   line="!"
   sep=""
+  # The hash test of each patch with a recorded hash comes first, before the
+  # git add and each apply, so a patch that changes after the plan stops the
+  # line while the index still equals HEAD.
+  while IFS= read -r patch <&3 && IFS= read -r hash <&4; do
+    [ -n "$patch" ] && [ "$hash" != "-" ] || continue
+    line="$line$sep [ \"\$(git hash-object --no-filters -- $(quote "$patch"))\" = $(quote "$hash") ]"
+    sep=" &&"
+  done 3<<<"${m_patches[$k]}" 4<<<"${m_hashes[$k]}"
   add=""
   while IFS= read -r p; do
     [ -n "$p" ] || continue
     add="$add $(quote "$(abs "$p")")"
   done <<<"${m_paths[$k]}"
   if [ -n "$add" ]; then
-    line="$line git add --$add"
+    line="$line$sep git add --$add"
     sep=" &&"
   fi
-  # A patch with a recorded hash gets a hash test first, so a patch that
-  # changes after the plan stops the line before it stages anything.
-  while IFS= read -r patch <&3 && IFS= read -r hash <&4; do
+  while IFS= read -r patch; do
     [ -n "$patch" ] || continue
-    if [ "$hash" != "-" ]; then
-      line="$line$sep [ \"\$(git hash-object --no-filters -- $(quote "$patch"))\" = $(quote "$hash") ]"
-      sep=" &&"
-    fi
     line="$line$sep git -C $(quote "$top") apply --cached $(quote "$patch")"
     sep=" &&"
-  done 3<<<"${m_patches[$k]}" 4<<<"${m_hashes[$k]}"
+  done <<<"${m_patches[$k]}"
   echo "$line$sep git -c core.commentChar='#' commit --cleanup=strip -F $(quote "$msg")"
 done
 if [ "${#notes[@]}" -gt 0 ]; then

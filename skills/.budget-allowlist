@@ -48,11 +48,12 @@ prose-style 5135
 # step block, its pending statuses, and finish_issue_on_complete. The value
 # stays literal here, because this skill writes the line.
 start-issue 18600
-# tackle-pr-comment allows commit-scope.sh and git hash-object, because it
-# calls /commit-msg (transitive rule), and it carries the shape marker of its
-# scratchpad path. It runs the project's documented check command, so no make
-# check permission is in its list. Issue 328 cut it below its earlier size.
-tackle-pr-comment 17105
+# tackle-pr-comment allows commit-scope.sh, git diff, and git hash-object,
+# because it calls /commit-msg (transitive rule), and make-patch.sh, which
+# writes its patch files. It carries the shape marker of its scratchpad path.
+# It runs the project's documented check command, so no make check permission
+# is in its list. Issue 328 cut it below its earlier size of 16,724 bytes.
+tackle-pr-comment 16603
 finish-issue 16223
 release-article 15819
 

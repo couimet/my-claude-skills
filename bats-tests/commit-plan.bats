@@ -353,6 +353,39 @@ blob_of() {
   git diff --cached --quiet
 }
 
+@test "commit-plan: a mixed message whose patch changes after the plan stages nothing" {
+  session "$S1" one
+  row "$S1" idle
+  echo a2 >> a/file
+  shared_patches
+  git checkout -q -- shared.txt
+  message one mixed 202611110900 "path a" "$(blob_of "$TEST_TEMP_DIR/top.patch")"
+  run_plan
+  [ "$status" -eq 0 ]
+  [[ "${lines[1]}" == "! [ "*"] && git add -- '$REPO/a' && "* ]] || false
+  cp "$TEST_TEMP_DIR/bottom.patch" "$TEST_TEMP_DIR/top.patch"
+  run bash -c "${lines[1]#! }"
+  [ "$status" -ne 0 ]
+  [ "$(git rev-list --count HEAD)" -eq 1 ]
+  git diff --cached --quiet
+}
+
+@test "commit-plan: a two-patch message whose second patch changes after the plan stages nothing" {
+  session "$S1" one
+  row "$S1" idle
+  shared_patches
+  git checkout -q -- shared.txt
+  message one both 202611110900 "$(blob_of "$TEST_TEMP_DIR/top.patch")" "$(blob_of "$TEST_TEMP_DIR/bottom.patch")"
+  run_plan
+  [ "$status" -eq 0 ]
+  { echo "# edited after the plan"; cat "$TEST_TEMP_DIR/bottom.patch"; } > "$TEST_TEMP_DIR/b.tmp"
+  mv "$TEST_TEMP_DIR/b.tmp" "$TEST_TEMP_DIR/bottom.patch"
+  run bash -c "${lines[1]#! }"
+  [ "$status" -ne 0 ]
+  [ "$(git rev-list --count HEAD)" -eq 1 ]
+  git diff --cached --quiet
+}
+
 @test "commit-plan: a blob entry whose hash is not hex is held as stale" {
   session "$S1" one
   row "$S1" idle
