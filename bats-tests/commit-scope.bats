@@ -403,11 +403,17 @@ STUB
   [[ "$output" == *"[feat] Add a line"* ]] || false
 }
 
-@test "commit-msg skill: names the scope flags, the script, and the strip command" {
+@test "commit-msg skill: names the scope flags and the script" {
   grep -q -- "--path <path>" "$SKILL"
   grep -q -- "--patch <file>" "$SKILL"
   grep -q "commit-scope.sh" "$SKILL"
-  grep -qF -- "git -c core.commentChar='#' commit --cleanup=strip -F" "$SKILL"
+}
+
+@test "commit-msg skill: a scoped message goes to /commit-plan, with no plain commit command" {
+  grep -q "print no commit command" "$SKILL"
+  grep -qF 'run `/commit-plan`' "$SKILL"
+  run grep -F -- "commit --cleanup=strip -F" "$SKILL"
+  [ "$status" -eq 1 ]
 }
 
 @test "commit-msg skill: a scope asks no staged question and writes no file on an error" {

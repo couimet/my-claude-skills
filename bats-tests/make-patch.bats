@@ -117,6 +117,87 @@ applies_to_index() {
   [[ "$output" == *"Y001"* ]] || false
 }
 
+@test "make-patch: a './' name gives a patch that names the file from the root" {
+  echo n > new.txt
+  run "$SCRIPT" ./new.txt "$OUT"
+  [ "$status" -eq 0 ]
+  grep -q '^diff --git a/new.txt b/new.txt$' "$OUT"
+  applies_to_index "$OUT"
+}
+
+@test "make-patch: a '..' name from a subdirectory gives a patch that applies" {
+  echo n > new.txt
+  cd d
+  run "$SCRIPT" ../new.txt "$OUT"
+  [ "$status" -eq 0 ]
+  grep -q '^diff --git a/new.txt b/new.txt$' "$OUT"
+  cd "$REPO"
+  applies_to_index "$OUT"
+}
+
+@test "make-patch: a relative path that leaves the repository is refused" {
+  echo x > "$TEST_TEMP_DIR/outside"
+  run "$SCRIPT" ../outside "$OUT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Y001"* ]] || false
+  [[ "$output" == *"outside the repository"* ]] || false
+  [ ! -s "$OUT" ]
+}
+
+@test "make-patch: a name that ends in a '..' component is refused" {
+  run "$SCRIPT" d/.. "$OUT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Y001"* ]] || false
+}
+
+@test "make-patch: a '..' component in a directory that does not exist is refused" {
+  run "$SCRIPT" none/../shared.txt "$OUT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Y001"* ]] || false
+}
+
+@test "make-patch: a symlink as the last component gives the patch of the link" {
+  echo x > "$TEST_TEMP_DIR/outside"
+  ln -s "$TEST_TEMP_DIR/outside" link
+  run "$SCRIPT" ./link "$OUT"
+  [ "$status" -eq 0 ]
+  grep -q '^new file mode 120000$' "$OUT"
+  grep -q '^diff --git a/link b/link$' "$OUT"
+  git apply --cached --check "$OUT"
+}
+
+@test "make-patch: a staged deletion gives a deletion patch" {
+  git rm -q shared.txt
+  run "$SCRIPT" shared.txt "$OUT"
+  [ "$status" -eq 0 ]
+  grep -q '^deleted file mode' "$OUT"
+  git reset -q
+  git apply --cached --check "$OUT"
+}
+
+@test "make-patch: a deletion of each file of a directory gives a deletion patch" {
+  git rm -q -r d
+  run "$SCRIPT" d/a "$OUT"
+  [ "$status" -eq 0 ]
+  grep -q '^deleted file mode' "$OUT"
+}
+
+@test "make-patch: the source of a staged rename gives a deletion patch" {
+  git mv shared.txt moved.txt
+  run "$SCRIPT" shared.txt "$OUT"
+  [ "$status" -eq 0 ]
+  grep -q '^deleted file mode' "$OUT"
+}
+
+@test "make-patch: diff.context=0 does not remove the context of a hunk" {
+  printf '1\nTWO\n3\n' > shared.txt
+  git config diff.context 0
+  run "$SCRIPT" shared.txt "$OUT"
+  [ "$status" -eq 0 ]
+  grep -q '^@@ -1,3 +1,3 @@' "$OUT"
+  applies_to_index "$OUT"
+}
+
 @test "make-patch: a wrong argument count is a usage error" {
   run "$SCRIPT" shared.txt
   [ "$status" -eq 1 ]

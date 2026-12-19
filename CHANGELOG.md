@@ -15,7 +15,7 @@ Contributors are encouraged to add a changelog entry with their PR, but it's not
 ### Changed
 
 - `/tackle-pr-comment` implements the accepted feedback first and creates the commit message after the project's checks pass, so a run no longer asks about a commit message up front ([issues/328](https://github.com/couimet/my-claude-skills/issues/328))
-- `/commit-msg` records a hash of each patch file in a `# scope: blob` line. `/commit-plan` holds a message whose patch changed after the message as `held: changed`, and each printed line tests every hash before it stages anything, so a changed patch leaves the index as it was. `/tackle-pr-comment` writes its patch files with `make-patch.sh`, which ignores a textconv driver, an external diff, color, and the `diff.noprefix` setting. A message with the older `# scope: patch` line plans as before ([issues/328](https://github.com/couimet/my-claude-skills/issues/328))
+- `/commit-msg` records a hash of each patch file in a `# scope: blob` line. `/commit-plan` holds a message whose patch changed after the message as `held: changed`, and each printed line tests every hash before it stages anything, so a changed patch leaves the index as it was. `/tackle-pr-comment` writes its patch files with `make-patch.sh`, which ignores a textconv driver, an external diff, color, and the `diff.noprefix` and `diff.context` settings, accepts a `./` or `..` name, and gives the patch of a staged deletion. For a scoped message, `/commit-msg` prints no plain commit command and names `/commit-plan`, because a plain commit does not stage the scope. A message with the older `# scope: patch` line plans as before ([issues/328](https://github.com/couimet/my-claude-skills/issues/328))
 
 ## 2026.12.02
 
