@@ -209,11 +209,114 @@ run_plan() {
   [ "${lines[0]}" = "Plan for $REPO: 1 commit" ]
 }
 
-@test "commit-plan: a live row with no session file is skipped and listed" {
+@test "commit-plan: a live row with no session file and no message gets no line and no note" {
   row "$S3" idle
   run_plan
   [ "$status" -eq 0 ]
-  [[ "$output" == *"skipped: n-3333 ($S3) has no session file"* ]] || false
+  [ "${lines[0]}" = "Plan for $REPO: 0 commits" ]
+  [ "${#lines[@]}" -eq 1 ]
+}
+
+# marker <folder name> — make the folder with its commit-msgs/ directory, and
+# name it in the CLAUDE_WORK_FOLDER marker of the working tree.
+marker() {
+  mkdir -p "$TEST_TEMP_DIR/$1/commit-msgs"
+  printf '%s\n' "$TEST_TEMP_DIR/$1" > "$REPO/CLAUDE_WORK_FOLDER"
+}
+
+@test "commit-plan: a row with no session file gets the folder of the worktree marker" {
+  marker mk
+  row "$S3" idle
+  echo a2 >> a/file
+  message mk m1 202611110900 "path a"
+  run_plan
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Plan for $REPO: 1 commit" ]
+  [ "${lines[1]}" = "! git add -- '$REPO/a' && git -c core.commentChar='#' commit --cleanup=strip -F '$TEST_TEMP_DIR/mk/commit-msgs/m1.txt'" ]
+  [[ "$output" != *"skipped:"* ]] || false
+}
+
+@test "commit-plan: a row with no session file and no marker gets the folder of the branch" {
+  git checkout -q -b issues/42
+  mkdir -p "$REPO/.claude-work/issues/42/commit-msgs"
+  row "$S3" idle
+  echo a2 >> a/file
+  message repo/.claude-work/issues/42 m1 202611110900 "path a"
+  run_plan
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Plan for $REPO: 1 commit" ]
+  [[ "${lines[1]}" == *"-F '$REPO/.claude-work/issues/42/commit-msgs/m1.txt'" ]] || false
+}
+
+@test "commit-plan: a busy row with no session file holds an idle row with no session file" {
+  marker mk
+  row "$S2" busy
+  row "$S3" idle
+  echo a2 >> a/file
+  message mk m1 202611110900 "path a"
+  run_plan
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Plan for $REPO: 0 commits" ]
+  [[ "$output" == *"held: busy n-2222 ($S2)"* ]] || false
+  [[ "$output" == *"held: shared with a busy session n-3333 ($S3)"* ]] || false
+}
+
+@test "commit-plan: the session folder of the caller does not answer for a row with no session file" {
+  session "$S1" one
+  marker mk
+  row "$S1" idle
+  row "$S3" idle
+  echo a2 >> a/file
+  echo b2 >> b/file
+  message one m1 202611110900 "path a"
+  message mk m2 202611111000 "path b"
+  SELF_ID="$S1" run_plan
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Plan for $REPO: 2 commits" ]
+  [[ "${lines[1]}" == *"/one/commit-msgs/m1.txt'" ]] || false
+  [[ "${lines[2]}" == *"/mk/commit-msgs/m2.txt'" ]] || false
+}
+
+@test "commit-plan: the newer of two messages of one folder with the same path wins" {
+  session "$S1" one
+  row "$S1" idle
+  echo a2 >> a/file
+  message one m1 202611110900 "path a"
+  message one m2 202611111000 "path a/file"
+  run_plan
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Plan for $REPO: 1 commit" ]
+  [[ "${lines[1]}" == *"/one/commit-msgs/m2.txt'" ]] || false
+  [[ "$output" == *"held: superseded $TEST_TEMP_DIR/one/commit-msgs/m1.txt (by the newer $TEST_TEMP_DIR/one/commit-msgs/m2.txt"* ]] || false
+}
+
+@test "commit-plan: a newer patch message of one folder wins over a path that holds its file" {
+  session "$S1" one
+  row "$S1" idle
+  shared_patches
+  message one m1 202611110900 "path shared.txt"
+  message one m2 202611111000 "patch $TEST_TEMP_DIR/bottom.patch"
+  run_plan
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Plan for $REPO: 1 commit" ]
+  [[ "${lines[1]}" == *"apply --cached '$TEST_TEMP_DIR/bottom.patch'"*"/one/commit-msgs/m2.txt'" ]] || false
+  [[ "$output" == *"held: superseded $TEST_TEMP_DIR/one/commit-msgs/m1.txt"* ]] || false
+}
+
+@test "commit-plan: a message that only overlaps a superseded message stays in the plan" {
+  session "$S1" one
+  row "$S1" idle
+  echo a2 >> a/file
+  echo b2 >> b/file
+  message one m1 202611110900 "path a"
+  message one m2 202611111000 "path a" "path b"
+  message one m3 202611111100 "path b"
+  run_plan
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Plan for $REPO: 2 commits" ]
+  [[ "${lines[1]}" == *"/one/commit-msgs/m1.txt'" ]] || false
+  [[ "${lines[2]}" == *"/one/commit-msgs/m3.txt'" ]] || false
+  [[ "$output" == *"held: superseded $TEST_TEMP_DIR/one/commit-msgs/m2.txt (by the newer $TEST_TEMP_DIR/one/commit-msgs/m3.txt"* ]] || false
 }
 
 @test "commit-plan: a message whose scope has no change is skipped" {

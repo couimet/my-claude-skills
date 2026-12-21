@@ -27,6 +27,9 @@
 #   --no-color                       no escape codes (color.ui=always)
 #   --src-prefix=a/ --dst-prefix=b/  the standard names (diff.noprefix,
 #                                    diff.mnemonicPrefix)
+#   --submodule=short                a submodule gives a gitlink patch
+#                                    (diff.submodule=log or diff gives a
+#                                    summary that `git apply` refuses)
 #
 # Exit codes:
 #   0  — the patch is in <out>
@@ -100,7 +103,7 @@ case "$file" in
 esac
 cd "$top"
 
-opts=(--binary --unified=3 --no-textconv --no-ext-diff --no-color --src-prefix=a/ --dst-prefix=b/)
+opts=(--binary --unified=3 --no-textconv --no-ext-diff --no-color --src-prefix=a/ --dst-prefix=b/ --submodule=short)
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
 

@@ -20,7 +20,7 @@ Create a commit message file in `.claude-work/`. You write the message. The user
 
 Focus on **WHY**, not **WHAT**. The git diff already shows what changed. The commit message explains the motivation, the problem being solved, and the benefits. Message depth should scale with the cognitive load of the change. Not every commit needs a body or Benefits section.
 
-Always create a new file. Never edit an existing one. `target-path.sh` guarantees a unique filename, so old files stay on disk as history. Two invocations with no commit between them produce two files, and the user picks one.
+Always create a new file. Never edit an existing one. `target-path.sh` guarantees a unique filename, so old files stay as history. Two calls before a commit give two files. The user picks one; `/commit-plan` picks the newer.
 
 ## Step 0: Check the Scope (scope flags only)
 

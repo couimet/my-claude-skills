@@ -198,6 +198,20 @@ applies_to_index() {
   applies_to_index "$OUT"
 }
 
+@test "make-patch: diff.submodule=log does not replace the gitlink patch of a submodule" {
+  git init -q sub
+  git -C sub -c user.email=test@example.com -c user.name=test commit -q --allow-empty -m one
+  git add sub 2>/dev/null
+  git commit -qm "add sub"
+  git -C sub -c user.email=test@example.com -c user.name=test commit -q --allow-empty -m two
+  git config diff.submodule log
+  run "$SCRIPT" sub "$OUT"
+  [ "$status" -eq 0 ]
+  grep -q '^diff --git a/sub b/sub$' "$OUT"
+  grep -q '^index [0-9a-f]*\.\.[0-9a-f]* 160000$' "$OUT"
+  applies_to_index "$OUT"
+}
+
 @test "make-patch: a wrong argument count is a usage error" {
   run "$SCRIPT" shared.txt
   [ "$status" -eq 1 ]

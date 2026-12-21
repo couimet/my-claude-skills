@@ -18,7 +18,10 @@
 # the one of the newest session file (by written_at) of its sessionId, else of
 # its job: a file whose job_session_id, or whose session_id when it has no
 # job_session_id, starts with the 8-character job id of the row. A row with
-# no session file is listed as `skipped:`, with no line.
+# no session file gets the folder of the working tree: the one that
+# get-issue-folder-path.sh prints with no session, which is the folder of the
+# CLAUDE_WORK_FOLDER marker, else of the branch. Each such row has the same
+# folder. A row with no folder at all is listed as `skipped:`, with no line.
 #
 # The state of a row. The session that runs this script counts as idle: its
 # CLAUDE_CODE_SESSION_ID, or the job of $CLAUDE_JOB_DIR/state.json. Each
@@ -48,6 +51,11 @@
 # some entries committed and some pending, it is listed
 # as `held: partial`, with the committed entries.
 #
+# The newest message wins. One folder has one writer, so two pending messages
+# of one folder that take the same path are two versions of one message. The
+# plan takes the newer one (by modification time, then by path), and lists
+# the older one as `held: superseded`. The test is the one of U005.
+#
 # The exclusions. An --exclude path drops each path entry at or under it, and
 # each patch whose files are all at or under it. Each drop is listed as
 # `excluded:`. A message with no entry left gets no line. When an --exclude
@@ -57,10 +65,10 @@
 # read counts as outside each --exclude path.
 #
 # The checks, in order. Each one stops the plan with no line:
-#   U005  two messages take the same path, or a path of one message holds a
-#         file of a patch of another (each name is listed). A patch file
-#         name that the script cannot read counts as under each path of
-#         another message.
+#   U005  two messages of two folders take the same path, or a path of one
+#         message holds a file of a patch of the other (each name is
+#         listed). A patch file name that the script cannot read counts as
+#         under each path of another message.
 #   U007  the index differs from HEAD, so the first commit would also take
 #         the staged changes.
 #   U006  a line does not apply after the lines before it. The script runs
@@ -255,6 +263,23 @@ OWNERS
   fi
 }
 
+# tree_folder — print the folder of a session of this working tree that has
+# no session file. The resolver runs with no session identity, so the session
+# tier of the session that runs this script does not answer for another row.
+# The script computes the folder one time. A resolver failure prints nothing.
+tree_folder_done=0
+tree_folder_value=""
+tree_folder() {
+  if [ "$tree_folder_done" -eq 0 ]; then
+    tree_folder_value="$(env -u CLAUDE_CODE_SESSION_ID -u CLAUDE_JOB_DIR "$_self_dir/../issue-context/get-issue-folder-path.sh" 2>/dev/null)" || tree_folder_value=""
+    if [ -d "$tree_folder_value" ]; then
+      tree_folder_value="$(cd "$tree_folder_value" && pwd -P)"
+    fi
+    tree_folder_done=1
+  fi
+  printf '%s\n' "$tree_folder_value"
+}
+
 # --- The sessions ---
 # One row for each live session, its fields split by the unit separator. The
 # loops of this script read a here-string, not a process substitution: kcov
@@ -284,9 +309,10 @@ while IFS=$'\x1f' read -r r_sid r_job r_name r_status r_cwd; do
     is_self=1
   fi
   folder="$(folder_of "$r_sid" "$r_job")"
+  [ -n "$folder" ] || folder="$(tree_folder)"
   if [ -z "$folder" ]; then
-    notes+=("skipped: $r_name ($r_sid) has no session file, so the plan cannot find its messages")
-    continue
+    notes+=("skipped: $r_name ($r_sid) has no session file, and the working tree has no folder, so the plan cannot find its messages") # kcov-exclude-line
+    continue # kcov-exclude-line
   fi
   if [ "$is_self" -eq 0 ] && [ "$r_status" != "idle" ]; then
     notes+=("held: $r_status $r_name ($r_sid)")
@@ -328,6 +354,7 @@ m_msgs=()
 m_paths=()
 m_patches=()
 m_hashes=()
+m_folders=()
 for folder in ${folders[@]+"${folders[@]}"}; do
   unscoped=0
   for msg in "$folder"/commit-msgs/*.txt; do
@@ -446,6 +473,7 @@ for folder in ${folders[@]+"${folders[@]}"}; do
     m_paths+=("$paths_of")
     m_patches+=("$patches_of")
     m_hashes+=("$hashes_of")
+    m_folders+=("$folder")
   done
   [ "$unscoped" -eq 0 ] || notes+=("unscoped: $unscoped message files with no scope line in $folder/commit-msgs")
 done
@@ -458,42 +486,80 @@ if [ "${#plan[@]}" -gt 0 ]; then
   done <<<"$(printf '%s\n' "${plan[@]}" | sort -t $'\t' -k1,1n -k2,2)"
 fi
 
+# overlap <a> <b> — 0 when the messages with the indexes <a> and <b> take the
+# same path, or a path of one holds a file of a patch of the other. It sets
+# overlap_why to the text for a U005 error. A patch file name that the script
+# cannot read counts as under each path of the other message, because no
+# check can prove that the two messages do not overlap.
+overlap_why=""
+overlap() {
+  local a="$1" b="$2" pa pb pair x y px patch names unread pf
+  while IFS= read -r pa; do
+    [ -n "$pa" ] || continue
+    while IFS= read -r pb; do
+      [ -n "$pb" ] || continue
+      if under "$pa" "$pb" || under "$pb" "$pa"; then
+        overlap_why="path '$pa' of ${m_msgs[$a]} and path '$pb' of ${m_msgs[$b]} overlap"
+        return 0
+      fi
+    done <<<"${m_paths[$b]}"
+  done <<<"${m_paths[$a]}"
+  for pair in "$a $b" "$b $a"; do
+    x="${pair% *}"
+    y="${pair#* }"
+    while IFS= read -r px; do
+      [ -n "$px" ] || continue
+      while IFS= read -r patch; do
+        [ -n "$patch" ] || continue
+        unread=0
+        names="$(patch_names "$patch")" || unread=1
+        while IFS= read -r pf; do
+          [ -n "$pf" ] || continue
+          if under "$pf" "$px"; then
+            overlap_why="path '$px' of ${m_msgs[$x]} holds file '$pf' of a patch of ${m_msgs[$y]}"
+            return 0
+          fi
+        done <<<"$names"
+        if [ "$unread" -eq 1 ]; then
+          overlap_why="a file name of patch '$patch' of ${m_msgs[$y]} is unreadable, so it can be under path '$px' of ${m_msgs[$x]}"
+          return 0
+        fi
+      done <<<"${m_patches[$y]}"
+    done <<<"${m_paths[$x]}"
+  done
+  return 1
+}
+
+# --- The newest message of a folder wins ---
+# From the newest message to the oldest: a message stays when it overlaps no
+# newer message of its folder that stays. So a message that only overlaps a
+# superseded one is still in the plan.
+kept=()
+for ((i = ${#ordered[@]} - 1; i >= 0; i--)); do
+  a="${ordered[$i]}"
+  by=""
+  for b in ${kept[@]+"${kept[@]}"}; do
+    [ "${m_folders[$a]}" = "${m_folders[$b]}" ] || continue
+    if overlap "$a" "$b"; then
+      by="$b"
+      break
+    fi
+  done
+  if [ -n "$by" ]; then
+    notes+=("held: superseded ${m_msgs[$a]} (by the newer ${m_msgs[$by]}, which takes the same path)")
+  else
+    kept=("$a" ${kept[@]+"${kept[@]}"})
+  fi
+done
+ordered=(${kept[@]+"${kept[@]}"})
+
 # --- U005: two messages take the same path ---
 for a in ${ordered[@]+"${ordered[@]}"}; do
   for b in ${ordered[@]+"${ordered[@]}"}; do
     [ "$a" -lt "$b" ] || continue
-    while IFS= read -r pa; do
-      [ -n "$pa" ] || continue
-      while IFS= read -r pb; do
-        [ -n "$pb" ] || continue
-        if under "$pa" "$pb" || under "$pb" "$pa"; then
-          die "$ERR_OVERLAP" "path '$pa' of ${m_msgs[$a]} and path '$pb' of ${m_msgs[$b]} overlap"
-        fi
-      done <<<"${m_paths[$b]}"
-    done <<<"${m_paths[$a]}"
-    for pair in "$a $b" "$b $a"; do
-      x="${pair% *}"
-      y="${pair#* }"
-      while IFS= read -r px; do
-        [ -n "$px" ] || continue
-        while IFS= read -r patch; do
-          [ -n "$patch" ] || continue
-          unread=0
-          names="$(patch_names "$patch")" || unread=1
-          while IFS= read -r pf; do
-            [ -n "$pf" ] || continue
-            if under "$pf" "$px"; then
-              die "$ERR_OVERLAP" "path '$px' of ${m_msgs[$x]} holds file '$pf' of a patch of ${m_msgs[$y]}"
-            fi
-          done <<<"$names"
-          # A name the script cannot read can be under the path, so no
-          # check can prove that the two messages do not overlap.
-          if [ "$unread" -eq 1 ]; then
-            die "$ERR_OVERLAP" "a file name of patch '$patch' of ${m_msgs[$y]} is unreadable, so it can be under path '$px' of ${m_msgs[$x]}"
-          fi
-        done <<<"${m_patches[$y]}"
-      done <<<"${m_paths[$x]}"
-    done
+    if overlap "$a" "$b"; then
+      die "$ERR_OVERLAP" "$overlap_why"
+    fi
   done
 done
 
