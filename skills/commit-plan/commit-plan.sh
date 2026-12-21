@@ -54,7 +54,10 @@
 # The newest message wins. One folder has one writer, so two pending messages
 # of one folder that take the same path are two versions of one message. The
 # plan takes the newer one (by modification time, then by path), and lists
-# the older one as `held: superseded`. The test is the one of U005.
+# the older one as `held: superseded`. A newer message that is held (stale,
+# changed, partial, or excluded) also supersedes an older one, by its entries
+# that are not committed. Only a proven overlap supersedes: a patch file name
+# that the script cannot read proves none.
 #
 # The exclusions. An --exclude path drops each path entry at or under it, and
 # each patch whose files are all at or under it. Each drop is listed as
@@ -68,7 +71,7 @@
 #   U005  two messages of two folders take the same path, or a path of one
 #         message holds a file of a patch of the other (each name is
 #         listed). A patch file name that the script cannot read counts as
-#         under each path of another message.
+#         under each path of another message, also of the same folder.
 #   U007  the index differs from HEAD, so the first commit would also take
 #         the staged changes.
 #   U006  a line does not apply after the lines before it. The script runs
@@ -351,10 +354,35 @@ path_changed() {
 # associative array. m_paths and m_patches hold one entry per line.
 plan=()
 m_msgs=()
+m_held=()
 m_paths=()
 m_patches=()
 m_hashes=()
 m_folders=()
+
+# hold <entry>... — keep the scope of the held message $msg of $folder, so
+# the newest-wins pass can see it. The message gets no line.
+hold() {
+  local e kind value held_paths="" held_patches=""
+  for e in "$@"; do
+    kind="${e%% *}"
+    value="${e#* }"
+    if [ "$kind" = "path" ]; then
+      held_paths="$held_paths$(rel "$value")"$'\n'
+    else
+      [ "$kind" != "blob" ] || value="${value#* }"
+      held_patches="$held_patches$(abs "$value")"$'\n'
+    fi
+  done
+  plan+=("$(date -r "$msg" +%s)"$'\t'"$msg"$'\t'"${#m_msgs[@]}")
+  m_msgs+=("$msg")
+  m_held+=(1)
+  m_paths+=("$held_paths")
+  m_patches+=("$held_patches")
+  m_hashes+=("")
+  m_folders+=("$folder")
+}
+
 for folder in ${folders[@]+"${folders[@]}"}; do
   unscoped=0
   for msg in "$folder"/commit-msgs/*.txt; do
@@ -398,15 +426,18 @@ for folder in ${folders[@]+"${folders[@]}"}; do
     done
     if [ "${#stale[@]}" -gt 0 ]; then
       notes+=("held: stale $msg (a patch is missing, or applies to HEAD neither way: ${stale[*]})")
+      hold ${pending[@]+"${pending[@]}"} "${stale[@]}" ${changed[@]+"${changed[@]}"}
       continue
     fi
     if [ "${#changed[@]}" -gt 0 ]; then
       notes+=("held: changed $msg (a patch is not the one the message names: ${changed[*]})")
+      hold ${pending[@]+"${pending[@]}"} "${changed[@]}"
       continue
     fi
     [ "${#pending[@]}" -gt 0 ] || continue
     if [ "${#committed[@]}" -gt 0 ]; then
       notes+=("held: partial $msg (no change: ${committed[*]})")
+      hold "${pending[@]}"
       continue
     fi
     paths_of=""
@@ -461,6 +492,7 @@ for folder in ${folders[@]+"${folders[@]}"}; do
     done
     if [ "${#split[@]}" -gt 0 ]; then
       notes+=("held: excluded $msg (no line can leave out the --exclude path: ${split[*]})")
+      hold "${pending[@]}"
       continue
     fi
     notes+=(${drops[@]+"${drops[@]}"})
@@ -470,6 +502,7 @@ for folder in ${folders[@]+"${folders[@]}"}; do
     fi
     plan+=("$(date -r "$msg" +%s)"$'\t'"$msg"$'\t'"${#m_msgs[@]}")
     m_msgs+=("$msg")
+    m_held+=(0)
     m_paths+=("$paths_of")
     m_patches+=("$patches_of")
     m_hashes+=("$hashes_of")
@@ -478,7 +511,8 @@ for folder in ${folders[@]+"${folders[@]}"}; do
   [ "$unscoped" -eq 0 ] || notes+=("unscoped: $unscoped message files with no scope line in $folder/commit-msgs")
 done
 
-# ordered: the indexes of the pending messages, in plan order.
+# ordered: the indexes of the pending and the held messages, in plan order.
+# The newest-wins pass removes the held ones.
 ordered=()
 if [ "${#plan[@]}" -gt 0 ]; then
   while IFS= read -r row; do
@@ -486,14 +520,16 @@ if [ "${#plan[@]}" -gt 0 ]; then
   done <<<"$(printf '%s\n' "${plan[@]}" | sort -t $'\t' -k1,1n -k2,2)"
 fi
 
-# overlap <a> <b> — 0 when the messages with the indexes <a> and <b> take the
-# same path, or a path of one holds a file of a patch of the other. It sets
-# overlap_why to the text for a U005 error. A patch file name that the script
-# cannot read counts as under each path of the other message, because no
-# check can prove that the two messages do not overlap.
+# overlap <a> <b> — compare the messages with the indexes <a> and <b>.
+#   0  a proven overlap: the two take the same path, or a path of one holds
+#      a file of a patch of the other
+#   2  an unknown overlap: a patch of one has a file name that the script
+#      cannot read, so the name can be under a path of the other
+#   1  no overlap
+# With 0 and 2, it sets overlap_why to the text for a U005 error.
 overlap_why=""
 overlap() {
-  local a="$1" b="$2" pa pb pair x y px patch names unread pf
+  local a="$1" b="$2" pa pb pair x y px patch names unread pf unknown=""
   while IFS= read -r pa; do
     [ -n "$pa" ] || continue
     while IFS= read -r pb; do
@@ -520,35 +556,46 @@ overlap() {
             return 0
           fi
         done <<<"$names"
-        if [ "$unread" -eq 1 ]; then
-          overlap_why="a file name of patch '$patch' of ${m_msgs[$y]} is unreadable, so it can be under path '$px' of ${m_msgs[$x]}"
-          return 0
+        if [ "$unread" -eq 1 ] && [ -z "$unknown" ]; then
+          unknown="a file name of patch '$patch' of ${m_msgs[$y]} is unreadable, so it can be under path '$px' of ${m_msgs[$x]}"
         fi
       done <<<"${m_patches[$y]}"
     done <<<"${m_paths[$x]}"
   done
-  return 1
+  [ -n "$unknown" ] || return 1
+  overlap_why="$unknown"
+  return 2
 }
 
 # --- The newest message of a folder wins ---
-# From the newest message to the oldest: a message stays when it overlaps no
-# newer message of its folder that stays. So a message that only overlaps a
+# From the newest message to the oldest. A held message always stays as a
+# blocker. A pending message stays when it has no proven overlap with a newer
+# message of its folder that stays. So a message that only overlaps a
 # superseded one is still in the plan.
 kept=()
+blockers=()
 for ((i = ${#ordered[@]} - 1; i >= 0; i--)); do
   a="${ordered[$i]}"
+  if [ "${m_held[$a]}" -eq 1 ]; then
+    blockers+=("$a")
+    continue
+  fi
   by=""
-  for b in ${kept[@]+"${kept[@]}"}; do
+  for b in ${kept[@]+"${kept[@]}"} ${blockers[@]+"${blockers[@]}"}; do
     [ "${m_folders[$a]}" = "${m_folders[$b]}" ] || continue
-    if overlap "$a" "$b"; then
+    rc=0
+    overlap "$a" "$b" || rc=$?
+    if [ "$rc" -eq 0 ]; then
       by="$b"
       break
     fi
   done
-  if [ -n "$by" ]; then
-    notes+=("held: superseded ${m_msgs[$a]} (by the newer ${m_msgs[$by]}, which takes the same path)")
-  else
+  if [ -z "$by" ]; then
     kept=("$a" ${kept[@]+"${kept[@]}"})
+  elif [ "${m_held[$by]}" -eq 1 ]; then
+    notes+=("held: superseded ${m_msgs[$a]} (by the newer ${m_msgs[$by]}, which takes the same path and is held)")
+  else
+    notes+=("held: superseded ${m_msgs[$a]} (by the newer ${m_msgs[$by]}, which takes the same path)")
   fi
 done
 ordered=(${kept[@]+"${kept[@]}"})
@@ -557,9 +604,9 @@ ordered=(${kept[@]+"${kept[@]}"})
 for a in ${ordered[@]+"${ordered[@]}"}; do
   for b in ${ordered[@]+"${ordered[@]}"}; do
     [ "$a" -lt "$b" ] || continue
-    if overlap "$a" "$b"; then
-      die "$ERR_OVERLAP" "$overlap_why"
-    fi
+    rc=0
+    overlap "$a" "$b" || rc=$?
+    [ "$rc" -eq 1 ] || die "$ERR_OVERLAP" "$overlap_why"
   done
 done
 
