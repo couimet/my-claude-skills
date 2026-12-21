@@ -57,7 +57,10 @@
 # the older one as `held: superseded`. A newer message that is held (stale,
 # changed, partial, or excluded) also supersedes an older one, by its entries
 # that are not committed. Only a proven overlap supersedes: a patch file name
-# that the script cannot read proves none.
+# that the script cannot read proves none. A held patch that is missing,
+# whose hash is not hex, or whose bytes do not have the hash of its blob
+# entry proves none either, because it is not the patch that the message
+# names. A path entry of that message still proves an overlap.
 #
 # The exclusions. An --exclude path drops each path entry at or under it, and
 # each patch whose files are all at or under it. Each drop is listed as
@@ -71,7 +74,11 @@
 #   U005  two messages of two folders take the same path, or a path of one
 #         message holds a file of a patch of the other (each name is
 #         listed). A patch file name that the script cannot read counts as
-#         under each path of another message, also of the same folder.
+#         under each path of another message, also of the same folder. So
+#         does each file of a held patch that proves no overlap. A held
+#         message counts against a message with a line: one of another
+#         folder always, and a newer one of the same folder when the overlap
+#         is not proven.
 #   U007  the index differs from HEAD, so the first commit would also take
 #         the staged changes.
 #   U006  a line does not apply after the lines before it. The script runs
@@ -359,19 +366,30 @@ m_paths=()
 m_patches=()
 m_hashes=()
 m_folders=()
+# m_unverified: the patches of a held message whose bytes are not proven to
+# be the ones that the message names, one per line.
+m_unverified=()
 
 # hold <entry>... — keep the scope of the held message $msg of $folder, so
-# the newest-wins pass can see it. The message gets no line.
+# the newest-wins pass and U005 can see it. The message gets no line. A patch
+# is unverified when it is missing, when its hash is not hex, or when its
+# bytes do not have the hash of its blob entry: its file names prove nothing.
 hold() {
-  local e kind value held_paths="" held_patches=""
+  local e kind value hash f held_paths="" held_patches="" held_unverified=""
   for e in "$@"; do
     kind="${e%% *}"
     value="${e#* }"
     if [ "$kind" = "path" ]; then
       held_paths="$held_paths$(rel "$value")"$'\n'
     else
-      [ "$kind" != "blob" ] || value="${value#* }"
-      held_patches="$held_patches$(abs "$value")"$'\n'
+      hash=""
+      if [ "$kind" = "blob" ]; then hash="${value%% *}"; value="${value#* }"; fi
+      f="$(abs "$value")"
+      held_patches="$held_patches$f"$'\n'
+      if [ ! -f "$f" ] || ! hash_ok "$kind" "$hash" \
+        || { [ -n "$hash" ] && [ "$(git hash-object --no-filters -- "$f")" != "$hash" ]; }; then
+        held_unverified="$held_unverified$f"$'\n'
+      fi
     fi
   done
   plan+=("$(date -r "$msg" +%s)"$'\t'"$msg"$'\t'"${#m_msgs[@]}")
@@ -381,6 +399,7 @@ hold() {
   m_patches+=("$held_patches")
   m_hashes+=("")
   m_folders+=("$folder")
+  m_unverified+=("$held_unverified")
 }
 
 for folder in ${folders[@]+"${folders[@]}"}; do
@@ -507,15 +526,19 @@ for folder in ${folders[@]+"${folders[@]}"}; do
     m_patches+=("$patches_of")
     m_hashes+=("$hashes_of")
     m_folders+=("$folder")
+    m_unverified+=("")
   done
   [ "$unscoped" -eq 0 ] || notes+=("unscoped: $unscoped message files with no scope line in $folder/commit-msgs")
 done
 
 # ordered: the indexes of the pending and the held messages, in plan order.
 # The newest-wins pass removes the held ones.
+# rank: the place of each message in that order, by its index.
 ordered=()
+rank=()
 if [ "${#plan[@]}" -gt 0 ]; then
   while IFS= read -r row; do
+    rank[${row##*$'\t'}]="${#ordered[@]}"
     ordered+=("${row##*$'\t'}")
   done <<<"$(printf '%s\n' "${plan[@]}" | sort -t $'\t' -k1,1n -k2,2)"
 fi
@@ -524,7 +547,8 @@ fi
 #   0  a proven overlap: the two take the same path, or a path of one holds
 #      a file of a patch of the other
 #   2  an unknown overlap: a patch of one has a file name that the script
-#      cannot read, so the name can be under a path of the other
+#      cannot read, or is unverified (see hold), so a file of it can be
+#      under a path of the other
 #   1  no overlap
 # With 0 and 2, it sets overlap_why to the text for a U005 error.
 overlap_why=""
@@ -547,6 +571,13 @@ overlap() {
       [ -n "$px" ] || continue
       while IFS= read -r patch; do
         [ -n "$patch" ] || continue
+        case $'\n'"${m_unverified[$y]}" in
+          *$'\n'"$patch"$'\n'*)
+            [ -n "$unknown" ] \
+              || unknown="patch '$patch' of ${m_msgs[$y]} is not proven to be the one that the message names, so a file of it can be under path '$px' of ${m_msgs[$x]}"
+            continue
+            ;;
+        esac
         unread=0
         names="$(patch_names "$patch")" || unread=1
         while IFS= read -r pf; do
@@ -607,6 +638,23 @@ for a in ${ordered[@]+"${ordered[@]}"}; do
     rc=0
     overlap "$a" "$b" || rc=$?
     [ "$rc" -eq 1 ] || die "$ERR_OVERLAP" "$overlap_why"
+  done
+done
+
+# --- U005: a message with a line and a held message ---
+# The line of a kept message must not stage a file that a held message
+# takes. A held message of another folder counts at each age. In the same
+# folder only a newer one counts, because the newest message wins; a proven
+# overlap with it is gone by now, so only an unknown one is left.
+for a in ${ordered[@]+"${ordered[@]}"}; do
+  for b in ${blockers[@]+"${blockers[@]}"}; do
+    if [ "${m_folders[$a]}" = "${m_folders[$b]}" ]; then
+      [ "${rank[$b]}" -gt "${rank[$a]}" ] || continue
+    fi
+    rc=0
+    overlap "$a" "$b" || rc=$?
+    [ "$rc" -eq 1 ] \
+      || die "$ERR_OVERLAP" "$overlap_why; ${m_msgs[$b]} is held, so its session must write its message again"
   done
 done
 

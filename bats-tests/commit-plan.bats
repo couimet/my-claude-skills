@@ -715,7 +715,7 @@ blob_of() {
   [[ "$output" != *"held: superseded"* ]] || false
 }
 
-@test "commit-plan: a newer message that is held as changed supersedes an older one" {
+@test "commit-plan: the new bytes of a changed patch do not supersede, and stop with U005" {
   session "$S1" one
   row "$S1" idle
   shared_patches
@@ -723,10 +723,90 @@ blob_of() {
   message one m2 202611111000 "$(blob_of "$TEST_TEMP_DIR/top.patch")"
   cp "$TEST_TEMP_DIR/bottom.patch" "$TEST_TEMP_DIR/top.patch"
   run_plan
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"U005"*"is not proven to be the one that the message names"* ]] || false
+  [[ "$output" == *"m2.txt is held"* ]] || false
+  [[ "$output" != *"held: superseded"* ]] || false
+  [[ "$output" != *"! git"* ]] || false
+}
+
+@test "commit-plan: a newer message that is held as changed supersedes an older one by its path entry" {
+  session "$S1" one
+  row "$S1" idle
+  shared_patches
+  echo a2 >> a/file
+  message one m1 202611110900 "path a"
+  message one m2 202611111000 "path a/file" "$(blob_of "$TEST_TEMP_DIR/top.patch")"
+  cp "$TEST_TEMP_DIR/bottom.patch" "$TEST_TEMP_DIR/top.patch"
+  run_plan
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "Plan for $REPO: 0 commits" ]
   [[ "$output" == *"held: changed $TEST_TEMP_DIR/one/commit-msgs/m2.txt"* ]] || false
   [[ "$output" == *"held: superseded $TEST_TEMP_DIR/one/commit-msgs/m1.txt (by the newer $TEST_TEMP_DIR/one/commit-msgs/m2.txt, which takes the same path and is held)"* ]] || false
+}
+
+@test "commit-plan: a blob patch with a hash that is not hex does not supersede, and stops with U005" {
+  session "$S1" one
+  row "$S1" idle
+  shared_patches
+  message one m1 202611110900 "path shared.txt"
+  message one m2 202611111000 "blob nothex $TEST_TEMP_DIR/top.patch"
+  run_plan
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"U005"*"is not proven"* ]] || false
+  [[ "$output" != *"held: superseded"* ]] || false
+}
+
+@test "commit-plan: an unreadable name in a newer held patch stops the older path message with U005" {
+  session "$S1" one
+  row "$S1" idle
+  odd="logs/od"$'\n'"d.txt"
+  printf 'x\n' > "$odd"
+  git add -A && git commit -qm odd
+  printf 'y\n' >> "$odd"
+  git diff > "$TEST_TEMP_DIR/newline.patch"
+  message one m1 202611110900 "path logs"
+  message one m2 202611111000 "patch $TEST_TEMP_DIR/newline.patch" "path b"
+  run_plan
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"U005"*"is unreadable"* ]] || false
+  [[ "$output" == *"m2.txt is held"* ]] || false
+  [[ "$output" != *"! git"* ]] || false
+}
+
+@test "commit-plan: an unreadable name in an older held patch keeps the line of the newer path message" {
+  session "$S1" one
+  row "$S1" idle
+  odd="logs/od"$'\n'"d.txt"
+  printf 'x\n' > "$odd"
+  git add -A && git commit -qm odd
+  printf 'y\n' >> "$odd"
+  git diff > "$TEST_TEMP_DIR/newline.patch"
+  message one m1 202611110900 "patch $TEST_TEMP_DIR/newline.patch" "path b"
+  message one m2 202611111000 "path logs"
+  run_plan
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Plan for $REPO: 1 commit" ]
+  [[ "${lines[1]}" == *"/one/commit-msgs/m2.txt'" ]] || false
+  [[ "$output" == *"held: partial $TEST_TEMP_DIR/one/commit-msgs/m1.txt"* ]] || false
+}
+
+@test "commit-plan: an unreadable name in a held patch of another folder stops with U005" {
+  session "$S1" one
+  session "$S2" two
+  row "$S1" idle
+  row "$S2" idle
+  odd="logs/od"$'\n'"d.txt"
+  printf 'x\n' > "$odd"
+  git add -A && git commit -qm odd
+  printf 'y\n' >> "$odd"
+  git diff > "$TEST_TEMP_DIR/newline.patch"
+  message one m1 202611110900 "patch $TEST_TEMP_DIR/newline.patch" "path b"
+  message two m2 202611111000 "path logs"
+  run_plan
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"U005"*"is unreadable"* ]] || false
+  [[ "$output" == *"m1.txt is held"* ]] || false
 }
 
 @test "commit-plan: a newer message that is held as partial supersedes an older one" {
@@ -757,7 +837,7 @@ blob_of() {
   [[ "$output" != *"held: superseded"* ]] || false
 }
 
-@test "commit-plan: a held message of another folder does not supersede" {
+@test "commit-plan: a held message of another folder on the same path does not supersede, and stops with U005" {
   session "$S1" one
   session "$S2" two
   row "$S1" idle
@@ -766,10 +846,39 @@ blob_of() {
   message one m1 202611110900 "path a"
   message two m2 202611111000 "path a" "path b"
   run_plan
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"U005"*"overlap"* ]] || false
+  [[ "$output" == *"m2.txt is held"* ]] || false
+  [[ "$output" != *"held: superseded"* ]] || false
+  [[ "$output" != *"! git"* ]] || false
+}
+
+@test "commit-plan: an older held message of another folder on the same path stops with U005" {
+  session "$S1" one
+  session "$S2" two
+  row "$S1" idle
+  row "$S2" idle
+  echo a2 >> a/file
+  message two m1 202611110900 "path a" "path b"
+  message one m2 202611111000 "path a"
+  run_plan
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"U005"*"m1.txt is held"* ]] || false
+}
+
+@test "commit-plan: a held message of another folder on another path keeps the line" {
+  session "$S1" one
+  session "$S2" two
+  row "$S1" idle
+  row "$S2" idle
+  echo a2 >> a/file
+  echo new > logs/new
+  message one m1 202611110900 "path logs"
+  message two m2 202611111000 "path a" "path b"
+  run_plan
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "Plan for $REPO: 1 commit" ]
   [[ "${lines[1]}" == *"/one/commit-msgs/m1.txt'" ]] || false
-  [[ "$output" != *"held: superseded"* ]] || false
 }
 
 @test "commit-plan: a patch with a quoted name and no path message gets one line" {
