@@ -18,7 +18,10 @@
 # the one of the newest session file (by written_at) of its sessionId, else of
 # its job: a file whose job_session_id, or whose session_id when it has no
 # job_session_id, starts with the 8-character job id of the row. A row with
-# no session file is listed as `skipped:`, with no line.
+# no session file gets the folder of the working tree: the one that
+# get-issue-folder-path.sh prints with no session, which is the folder of the
+# CLAUDE_WORK_FOLDER marker, else of the branch. Each such row has the same
+# folder. A row with no folder at all is listed as `skipped:`, with no line.
 #
 # The state of a row. The session that runs this script counts as idle: its
 # CLAUDE_CODE_SESSION_ID, or the job of $CLAUDE_JOB_DIR/state.json. Each
@@ -30,7 +33,8 @@
 #
 # The messages. Each *.txt file in <folder>/commit-msgs/ of an idle session.
 # The scope of a message is its leading `# scope: path <path>` and
-# `# scope: patch <file>` lines (commit-scope.sh writes them). A relative
+# `# scope: blob <hash> <file>` lines (commit-scope.sh writes them), and the
+# older `# scope: patch <file>` line, which has no hash. A relative
 # path or patch file is relative to the repository root. A file with no
 # scope line is counted on one `unscoped:` line for each folder. The state of
 # each scope entry:
@@ -39,10 +43,24 @@
 #   patch  pending when it applies to the tree of HEAD; committed when it
 #          applies there in reverse; stale when neither, or when it is
 #          missing.
+#   blob   as patch, and changed when `git hash-object --no-filters` of the
+#          file is not <hash>; stale when <hash> is not 40 or 64 hex digits.
 # A message is in the plan when each entry is pending. With each entry
 # committed it is skipped with no line. With a stale entry it is listed as
-# `held: stale`. With some entries committed and some pending, it is listed
+# `held: stale`. With a changed entry it is listed as `held: changed`. With
+# some entries committed and some pending, it is listed
 # as `held: partial`, with the committed entries.
+#
+# The newest message wins. One folder has one writer, so two pending messages
+# of one folder that take the same path are two versions of one message. The
+# plan takes the newer one (by modification time, then by path), and lists
+# the older one as `held: superseded`. A newer message that is held (stale,
+# changed, partial, or excluded) also supersedes an older one, by its entries
+# that are not committed. Only a proven overlap supersedes: a patch file name
+# that the script cannot read proves none. A held patch that is missing,
+# whose hash is not hex, or whose bytes do not have the hash of its blob
+# entry proves none either, because it is not the patch that the message
+# names. A path entry of that message still proves an overlap.
 #
 # The exclusions. An --exclude path drops each path entry at or under it, and
 # each patch whose files are all at or under it. Each drop is listed as
@@ -53,10 +71,14 @@
 # read counts as outside each --exclude path.
 #
 # The checks, in order. Each one stops the plan with no line:
-#   U005  two messages take the same path, or a path of one message holds a
-#         file of a patch of another (each name is listed). A patch file
-#         name that the script cannot read counts as under each path of
-#         another message.
+#   U005  two messages of two folders take the same path, or a path of one
+#         message holds a file of a patch of the other (each name is
+#         listed). A patch file name that the script cannot read counts as
+#         under each path of another message, also of the same folder. So
+#         does each file of a held patch that proves no overlap. A held
+#         message counts against a message with a line: one of another
+#         folder always, and a newer one of the same folder when the overlap
+#         is not proven.
 #   U007  the index differs from HEAD, so the first commit would also take
 #         the staged changes.
 #   U006  a line does not apply after the lines before it. The script runs
@@ -80,7 +102,9 @@
 # The `-c core.commentChar='#'` makes git strip the `# scope:` lines whatever
 # comment character the repository sets. A line has the `git add` part only
 # when the message has a path, and the `git apply --cached` part only when it
-# has a patch. The "Not in the plan:" block prints only when it has an item.
+# has a patch. Each patch with a hash gets a test first,
+# `[ "$(git hash-object --no-filters -- '<patch>')" = '<hash>' ]`, so a patch
+# that changes after the plan stops the line. The "Not in the plan:" block prints only when it has an item.
 #
 # Exit codes:
 #   0  — the plan is on stdout, possibly with no commit
@@ -198,6 +222,15 @@ quote() {
   printf "'%s'" "${1//\'/\'\\\'\'}"
 }
 
+# hash_ok <kind> <hash> — 0 unless a blob entry has a hash that is not 40
+# or 64 lowercase hex digits. The printed line holds the hash, so no other
+# text can reach the shell of the user.
+hash_ok() {
+  [ "$1" = "blob" ] || return 0
+  case "$2" in "" | *[!0-9a-f]*) return 1 ;; esac
+  [ "${#2}" -eq 40 ] || [ "${#2}" -eq 64 ]
+}
+
 # patch_files <patch> — print the files of a patch, one per line, relative
 # to the root. A section with no readable name prints nothing. Use it only
 # where a missing name is safe; U005 calls patch_names for its status.
@@ -240,6 +273,23 @@ OWNERS
   fi
 }
 
+# tree_folder — print the folder of a session of this working tree that has
+# no session file. The resolver runs with no session identity, so the session
+# tier of the session that runs this script does not answer for another row.
+# The script computes the folder one time. A resolver failure prints nothing.
+tree_folder_done=0
+tree_folder_value=""
+tree_folder() {
+  if [ "$tree_folder_done" -eq 0 ]; then
+    tree_folder_value="$(env -u CLAUDE_CODE_SESSION_ID -u CLAUDE_JOB_DIR "$_self_dir/../issue-context/get-issue-folder-path.sh" 2>/dev/null)" || tree_folder_value=""
+    if [ -d "$tree_folder_value" ]; then
+      tree_folder_value="$(cd "$tree_folder_value" && pwd -P)"
+    fi
+    tree_folder_done=1
+  fi
+  printf '%s\n' "$tree_folder_value"
+}
+
 # --- The sessions ---
 # One row for each live session, its fields split by the unit separator. The
 # loops of this script read a here-string, not a process substitution: kcov
@@ -269,9 +319,10 @@ while IFS=$'\x1f' read -r r_sid r_job r_name r_status r_cwd; do
     is_self=1
   fi
   folder="$(folder_of "$r_sid" "$r_job")"
+  [ -n "$folder" ] || folder="$(tree_folder)"
   if [ -z "$folder" ]; then
-    notes+=("skipped: $r_name ($r_sid) has no session file, so the plan cannot find its messages")
-    continue
+    notes+=("skipped: $r_name ($r_sid) has no session file, and the working tree has no folder, so the plan cannot find its messages") # kcov-exclude-line
+    continue # kcov-exclude-line
   fi
   if [ "$is_self" -eq 0 ] && [ "$r_status" != "idle" ]; then
     notes+=("held: $r_status $r_name ($r_sid)")
@@ -310,8 +361,47 @@ path_changed() {
 # associative array. m_paths and m_patches hold one entry per line.
 plan=()
 m_msgs=()
+m_held=()
 m_paths=()
 m_patches=()
+m_hashes=()
+m_folders=()
+# m_unverified: the patches of a held message whose bytes are not proven to
+# be the ones that the message names, one per line.
+m_unverified=()
+
+# hold <entry>... — keep the scope of the held message $msg of $folder, so
+# the newest-wins pass and U005 can see it. The message gets no line. A patch
+# is unverified when it is missing, when its hash is not hex, or when its
+# bytes do not have the hash of its blob entry: its file names prove nothing.
+hold() {
+  local e kind value hash f held_paths="" held_patches="" held_unverified=""
+  for e in "$@"; do
+    kind="${e%% *}"
+    value="${e#* }"
+    if [ "$kind" = "path" ]; then
+      held_paths="$held_paths$(rel "$value")"$'\n'
+    else
+      hash=""
+      if [ "$kind" = "blob" ]; then hash="${value%% *}"; value="${value#* }"; fi
+      f="$(abs "$value")"
+      held_patches="$held_patches$f"$'\n'
+      if [ ! -f "$f" ] || ! hash_ok "$kind" "$hash" \
+        || { [ -n "$hash" ] && [ "$(git hash-object --no-filters -- "$f")" != "$hash" ]; }; then
+        held_unverified="$held_unverified$f"$'\n'
+      fi
+    fi
+  done
+  plan+=("$(date -r "$msg" +%s)"$'\t'"$msg"$'\t'"${#m_msgs[@]}")
+  m_msgs+=("$msg")
+  m_held+=(1)
+  m_paths+=("$held_paths")
+  m_patches+=("$held_patches")
+  m_hashes+=("")
+  m_folders+=("$folder")
+  m_unverified+=("$held_unverified")
+}
+
 for folder in ${folders[@]+"${folders[@]}"}; do
   unscoped=0
   for msg in "$folder"/commit-msgs/*.txt; do
@@ -319,7 +409,7 @@ for folder in ${folders[@]+"${folders[@]}"}; do
     entries=()
     while IFS= read -r line; do
       case "$line" in
-        "# scope: path "* | "# scope: patch "*) entries+=("${line#\# scope: }") ;;
+        "# scope: path "* | "# scope: patch "* | "# scope: blob "*) entries+=("${line#\# scope: }") ;;
         *) break ;;
       esac
     done <<<"$(cat "$msg")"
@@ -330,15 +420,20 @@ for folder in ${folders[@]+"${folders[@]}"}; do
     pending=()
     committed=()
     stale=()
+    changed=()
     for e in "${entries[@]}"; do
       kind="${e%% *}"
       value="${e#* }"
+      hash=""
+      if [ "$kind" = "blob" ]; then hash="${value%% *}"; value="${value#* }"; fi
       if [ "$kind" = "path" ]; then
         if path_changed "$(rel "$value")"; then pending+=("$e"); else committed+=("$e"); fi
       else
         f="$(abs "$value")"
-        if [ ! -f "$f" ]; then
+        if [ ! -f "$f" ] || ! hash_ok "$kind" "$hash"; then
           stale+=("$e")
+        elif [ -n "$hash" ] && [ "$(git hash-object --no-filters -- "$f")" != "$hash" ]; then
+          changed+=("$e")
         elif GIT_INDEX_FILE="$head_index" git apply --cached --check "$f" 2>/dev/null; then
           pending+=("$e")
         elif GIT_INDEX_FILE="$head_index" git apply --cached --check -R "$f" 2>/dev/null; then
@@ -350,20 +445,30 @@ for folder in ${folders[@]+"${folders[@]}"}; do
     done
     if [ "${#stale[@]}" -gt 0 ]; then
       notes+=("held: stale $msg (a patch is missing, or applies to HEAD neither way: ${stale[*]})")
+      hold ${pending[@]+"${pending[@]}"} "${stale[@]}" ${changed[@]+"${changed[@]}"}
+      continue
+    fi
+    if [ "${#changed[@]}" -gt 0 ]; then
+      notes+=("held: changed $msg (a patch is not the one the message names: ${changed[*]})")
+      hold ${pending[@]+"${pending[@]}"} "${changed[@]}"
       continue
     fi
     [ "${#pending[@]}" -gt 0 ] || continue
     if [ "${#committed[@]}" -gt 0 ]; then
       notes+=("held: partial $msg (no change: ${committed[*]})")
+      hold "${pending[@]}"
       continue
     fi
     paths_of=""
     patches_of=""
+    hashes_of=""
     drops=()
     split=()
     for e in "${pending[@]}"; do
       kind="${e%% *}"
       value="${e#* }"
+      hash="-"
+      if [ "$kind" = "blob" ]; then hash="${value%% *}"; value="${value#* }"; fi
       dropped=0
       for x in ${excludes[@]+"${excludes[@]}"}; do
         xr="$(rel "$x")"
@@ -401,10 +506,12 @@ for folder in ${folders[@]+"${folders[@]}"}; do
         paths_of="$paths_of$(rel "$value")"$'\n'
       else
         patches_of="$patches_of$(abs "$value")"$'\n'
+        hashes_of="$hashes_of$hash"$'\n'
       fi
     done
     if [ "${#split[@]}" -gt 0 ]; then
       notes+=("held: excluded $msg (no line can leave out the --exclude path: ${split[*]})")
+      hold "${pending[@]}"
       continue
     fi
     notes+=(${drops[@]+"${drops[@]}"})
@@ -414,56 +521,140 @@ for folder in ${folders[@]+"${folders[@]}"}; do
     fi
     plan+=("$(date -r "$msg" +%s)"$'\t'"$msg"$'\t'"${#m_msgs[@]}")
     m_msgs+=("$msg")
+    m_held+=(0)
     m_paths+=("$paths_of")
     m_patches+=("$patches_of")
+    m_hashes+=("$hashes_of")
+    m_folders+=("$folder")
+    m_unverified+=("")
   done
   [ "$unscoped" -eq 0 ] || notes+=("unscoped: $unscoped message files with no scope line in $folder/commit-msgs")
 done
 
-# ordered: the indexes of the pending messages, in plan order.
+# ordered: the indexes of the pending and the held messages, in plan order.
+# The newest-wins pass removes the held ones.
+# rank: the place of each message in that order, by its index.
 ordered=()
+rank=()
 if [ "${#plan[@]}" -gt 0 ]; then
   while IFS= read -r row; do
+    rank[${row##*$'\t'}]="${#ordered[@]}"
     ordered+=("${row##*$'\t'}")
   done <<<"$(printf '%s\n' "${plan[@]}" | sort -t $'\t' -k1,1n -k2,2)"
 fi
+
+# overlap <a> <b> — compare the messages with the indexes <a> and <b>.
+#   0  a proven overlap: the two take the same path, or a path of one holds
+#      a file of a patch of the other
+#   2  an unknown overlap: a patch of one has a file name that the script
+#      cannot read, or is unverified (see hold), so a file of it can be
+#      under a path of the other
+#   1  no overlap
+# With 0 and 2, it sets overlap_why to the text for a U005 error.
+overlap_why=""
+overlap() {
+  local a="$1" b="$2" pa pb pair x y px patch names unread pf unknown=""
+  while IFS= read -r pa; do
+    [ -n "$pa" ] || continue
+    while IFS= read -r pb; do
+      [ -n "$pb" ] || continue
+      if under "$pa" "$pb" || under "$pb" "$pa"; then
+        overlap_why="path '$pa' of ${m_msgs[$a]} and path '$pb' of ${m_msgs[$b]} overlap"
+        return 0
+      fi
+    done <<<"${m_paths[$b]}"
+  done <<<"${m_paths[$a]}"
+  for pair in "$a $b" "$b $a"; do
+    x="${pair% *}"
+    y="${pair#* }"
+    while IFS= read -r px; do
+      [ -n "$px" ] || continue
+      while IFS= read -r patch; do
+        [ -n "$patch" ] || continue
+        case $'\n'"${m_unverified[$y]}" in
+          *$'\n'"$patch"$'\n'*)
+            [ -n "$unknown" ] \
+              || unknown="patch '$patch' of ${m_msgs[$y]} is not proven to be the one that the message names, so a file of it can be under path '$px' of ${m_msgs[$x]}"
+            continue
+            ;;
+        esac
+        unread=0
+        names="$(patch_names "$patch")" || unread=1
+        while IFS= read -r pf; do
+          [ -n "$pf" ] || continue
+          if under "$pf" "$px"; then
+            overlap_why="path '$px' of ${m_msgs[$x]} holds file '$pf' of a patch of ${m_msgs[$y]}"
+            return 0
+          fi
+        done <<<"$names"
+        if [ "$unread" -eq 1 ] && [ -z "$unknown" ]; then
+          unknown="a file name of patch '$patch' of ${m_msgs[$y]} is unreadable, so it can be under path '$px' of ${m_msgs[$x]}"
+        fi
+      done <<<"${m_patches[$y]}"
+    done <<<"${m_paths[$x]}"
+  done
+  [ -n "$unknown" ] || return 1
+  overlap_why="$unknown"
+  return 2
+}
+
+# --- The newest message of a folder wins ---
+# From the newest message to the oldest. A held message always stays as a
+# blocker. A pending message stays when it has no proven overlap with a newer
+# message of its folder that stays. So a message that only overlaps a
+# superseded one is still in the plan.
+kept=()
+blockers=()
+for ((i = ${#ordered[@]} - 1; i >= 0; i--)); do
+  a="${ordered[$i]}"
+  if [ "${m_held[$a]}" -eq 1 ]; then
+    blockers+=("$a")
+    continue
+  fi
+  by=""
+  for b in ${kept[@]+"${kept[@]}"} ${blockers[@]+"${blockers[@]}"}; do
+    [ "${m_folders[$a]}" = "${m_folders[$b]}" ] || continue
+    rc=0
+    overlap "$a" "$b" || rc=$?
+    if [ "$rc" -eq 0 ]; then
+      by="$b"
+      break
+    fi
+  done
+  if [ -z "$by" ]; then
+    kept=("$a" ${kept[@]+"${kept[@]}"})
+  elif [ "${m_held[$by]}" -eq 1 ]; then
+    notes+=("held: superseded ${m_msgs[$a]} (by the newer ${m_msgs[$by]}, which takes the same path and is held)")
+  else
+    notes+=("held: superseded ${m_msgs[$a]} (by the newer ${m_msgs[$by]}, which takes the same path)")
+  fi
+done
+ordered=(${kept[@]+"${kept[@]}"})
 
 # --- U005: two messages take the same path ---
 for a in ${ordered[@]+"${ordered[@]}"}; do
   for b in ${ordered[@]+"${ordered[@]}"}; do
     [ "$a" -lt "$b" ] || continue
-    while IFS= read -r pa; do
-      [ -n "$pa" ] || continue
-      while IFS= read -r pb; do
-        [ -n "$pb" ] || continue
-        if under "$pa" "$pb" || under "$pb" "$pa"; then
-          die "$ERR_OVERLAP" "path '$pa' of ${m_msgs[$a]} and path '$pb' of ${m_msgs[$b]} overlap"
-        fi
-      done <<<"${m_paths[$b]}"
-    done <<<"${m_paths[$a]}"
-    for pair in "$a $b" "$b $a"; do
-      x="${pair% *}"
-      y="${pair#* }"
-      while IFS= read -r px; do
-        [ -n "$px" ] || continue
-        while IFS= read -r patch; do
-          [ -n "$patch" ] || continue
-          unread=0
-          names="$(patch_names "$patch")" || unread=1
-          while IFS= read -r pf; do
-            [ -n "$pf" ] || continue
-            if under "$pf" "$px"; then
-              die "$ERR_OVERLAP" "path '$px' of ${m_msgs[$x]} holds file '$pf' of a patch of ${m_msgs[$y]}"
-            fi
-          done <<<"$names"
-          # A name the script cannot read can be under the path, so no
-          # check can prove that the two messages do not overlap.
-          if [ "$unread" -eq 1 ]; then
-            die "$ERR_OVERLAP" "a file name of patch '$patch' of ${m_msgs[$y]} is unreadable, so it can be under path '$px' of ${m_msgs[$x]}"
-          fi
-        done <<<"${m_patches[$y]}"
-      done <<<"${m_paths[$x]}"
-    done
+    rc=0
+    overlap "$a" "$b" || rc=$?
+    [ "$rc" -eq 1 ] || die "$ERR_OVERLAP" "$overlap_why"
+  done
+done
+
+# --- U005: a message with a line and a held message ---
+# The line of a kept message must not stage a file that a held message
+# takes. A held message of another folder counts at each age. In the same
+# folder only a newer one counts, because the newest message wins; a proven
+# overlap with it is gone by now, so only an unknown one is left.
+for a in ${ordered[@]+"${ordered[@]}"}; do
+  for b in ${blockers[@]+"${blockers[@]}"}; do
+    if [ "${m_folders[$a]}" = "${m_folders[$b]}" ]; then
+      [ "${rank[$b]}" -gt "${rank[$a]}" ] || continue
+    fi
+    rc=0
+    overlap "$a" "$b" || rc=$?
+    [ "$rc" -eq 1 ] \
+      || die "$ERR_OVERLAP" "$overlap_why; ${m_msgs[$b]} is held, so its session must write its message again"
   done
 done
 
@@ -522,13 +713,21 @@ for k in ${ordered[@]+"${ordered[@]}"}; do
   msg="${m_msgs[$k]}"
   line="!"
   sep=""
+  # The hash test of each patch with a recorded hash comes first, before the
+  # git add and each apply, so a patch that changes after the plan stops the
+  # line while the index still equals HEAD.
+  while IFS= read -r patch <&3 && IFS= read -r hash <&4; do
+    [ -n "$patch" ] && [ "$hash" != "-" ] || continue
+    line="$line$sep [ \"\$(git hash-object --no-filters -- $(quote "$patch"))\" = $(quote "$hash") ]"
+    sep=" &&"
+  done 3<<<"${m_patches[$k]}" 4<<<"${m_hashes[$k]}"
   add=""
   while IFS= read -r p; do
     [ -n "$p" ] || continue
     add="$add $(quote "$(abs "$p")")"
   done <<<"${m_paths[$k]}"
   if [ -n "$add" ]; then
-    line="$line git add --$add"
+    line="$line$sep git add --$add"
     sep=" &&"
   fi
   while IFS= read -r patch; do

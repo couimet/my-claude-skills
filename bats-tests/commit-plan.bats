@@ -209,11 +209,114 @@ run_plan() {
   [ "${lines[0]}" = "Plan for $REPO: 1 commit" ]
 }
 
-@test "commit-plan: a live row with no session file is skipped and listed" {
+@test "commit-plan: a live row with no session file and no message gets no line and no note" {
   row "$S3" idle
   run_plan
   [ "$status" -eq 0 ]
-  [[ "$output" == *"skipped: n-3333 ($S3) has no session file"* ]] || false
+  [ "${lines[0]}" = "Plan for $REPO: 0 commits" ]
+  [ "${#lines[@]}" -eq 1 ]
+}
+
+# marker <folder name> — make the folder with its commit-msgs/ directory, and
+# name it in the CLAUDE_WORK_FOLDER marker of the working tree.
+marker() {
+  mkdir -p "$TEST_TEMP_DIR/$1/commit-msgs"
+  printf '%s\n' "$TEST_TEMP_DIR/$1" > "$REPO/CLAUDE_WORK_FOLDER"
+}
+
+@test "commit-plan: a row with no session file gets the folder of the worktree marker" {
+  marker mk
+  row "$S3" idle
+  echo a2 >> a/file
+  message mk m1 202611110900 "path a"
+  run_plan
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Plan for $REPO: 1 commit" ]
+  [ "${lines[1]}" = "! git add -- '$REPO/a' && git -c core.commentChar='#' commit --cleanup=strip -F '$TEST_TEMP_DIR/mk/commit-msgs/m1.txt'" ]
+  [[ "$output" != *"skipped:"* ]] || false
+}
+
+@test "commit-plan: a row with no session file and no marker gets the folder of the branch" {
+  git checkout -q -b issues/42
+  mkdir -p "$REPO/.claude-work/issues/42/commit-msgs"
+  row "$S3" idle
+  echo a2 >> a/file
+  message repo/.claude-work/issues/42 m1 202611110900 "path a"
+  run_plan
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Plan for $REPO: 1 commit" ]
+  [[ "${lines[1]}" == *"-F '$REPO/.claude-work/issues/42/commit-msgs/m1.txt'" ]] || false
+}
+
+@test "commit-plan: a busy row with no session file holds an idle row with no session file" {
+  marker mk
+  row "$S2" busy
+  row "$S3" idle
+  echo a2 >> a/file
+  message mk m1 202611110900 "path a"
+  run_plan
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Plan for $REPO: 0 commits" ]
+  [[ "$output" == *"held: busy n-2222 ($S2)"* ]] || false
+  [[ "$output" == *"held: shared with a busy session n-3333 ($S3)"* ]] || false
+}
+
+@test "commit-plan: the session folder of the caller does not answer for a row with no session file" {
+  session "$S1" one
+  marker mk
+  row "$S1" idle
+  row "$S3" idle
+  echo a2 >> a/file
+  echo b2 >> b/file
+  message one m1 202611110900 "path a"
+  message mk m2 202611111000 "path b"
+  SELF_ID="$S1" run_plan
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Plan for $REPO: 2 commits" ]
+  [[ "${lines[1]}" == *"/one/commit-msgs/m1.txt'" ]] || false
+  [[ "${lines[2]}" == *"/mk/commit-msgs/m2.txt'" ]] || false
+}
+
+@test "commit-plan: the newer of two messages of one folder with the same path wins" {
+  session "$S1" one
+  row "$S1" idle
+  echo a2 >> a/file
+  message one m1 202611110900 "path a"
+  message one m2 202611111000 "path a/file"
+  run_plan
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Plan for $REPO: 1 commit" ]
+  [[ "${lines[1]}" == *"/one/commit-msgs/m2.txt'" ]] || false
+  [[ "$output" == *"held: superseded $TEST_TEMP_DIR/one/commit-msgs/m1.txt (by the newer $TEST_TEMP_DIR/one/commit-msgs/m2.txt"* ]] || false
+}
+
+@test "commit-plan: a newer patch message of one folder wins over a path that holds its file" {
+  session "$S1" one
+  row "$S1" idle
+  shared_patches
+  message one m1 202611110900 "path shared.txt"
+  message one m2 202611111000 "patch $TEST_TEMP_DIR/bottom.patch"
+  run_plan
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Plan for $REPO: 1 commit" ]
+  [[ "${lines[1]}" == *"apply --cached '$TEST_TEMP_DIR/bottom.patch'"*"/one/commit-msgs/m2.txt'" ]] || false
+  [[ "$output" == *"held: superseded $TEST_TEMP_DIR/one/commit-msgs/m1.txt"* ]] || false
+}
+
+@test "commit-plan: a message that only overlaps a superseded message stays in the plan" {
+  session "$S1" one
+  row "$S1" idle
+  echo a2 >> a/file
+  echo b2 >> b/file
+  message one m1 202611110900 "path a"
+  message one m2 202611111000 "path a" "path b"
+  message one m3 202611111100 "path b"
+  run_plan
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Plan for $REPO: 2 commits" ]
+  [[ "${lines[1]}" == *"/one/commit-msgs/m1.txt'" ]] || false
+  [[ "${lines[2]}" == *"/one/commit-msgs/m3.txt'" ]] || false
+  [[ "$output" == *"held: superseded $TEST_TEMP_DIR/one/commit-msgs/m2.txt (by the newer $TEST_TEMP_DIR/one/commit-msgs/m3.txt"* ]] || false
 }
 
 @test "commit-plan: a message whose scope has no change is skipped" {
@@ -304,6 +407,97 @@ run_plan() {
   git diff --quiet HEAD -- shared.txt
   run git log -2 --format=%B
   [[ "$output" != *"# scope:"* ]] || false
+}
+
+# blob_of <patch> — print the `blob <hash> <patch>` scope entry of <patch>,
+# as commit-scope.sh --record writes it.
+blob_of() {
+  printf 'blob %s %s' "$(git hash-object --no-filters -- "$1")" "$1"
+}
+
+@test "commit-plan: a blob entry gets a hash test before its apply, and the line commits" {
+  session "$S1" one
+  row "$S1" idle
+  shared_patches
+  git checkout -q -- shared.txt
+  hash="$(git hash-object --no-filters -- "$TEST_TEMP_DIR/top.patch")"
+  message one top 202611110900 "$(blob_of "$TEST_TEMP_DIR/top.patch")"
+  run_plan
+  [ "$status" -eq 0 ]
+  [ "${lines[1]}" = "! [ \"\$(git hash-object --no-filters -- '$TEST_TEMP_DIR/top.patch')\" = '$hash' ] && git -C '$REPO' apply --cached '$TEST_TEMP_DIR/top.patch' && git -c core.commentChar='#' commit --cleanup=strip -F '$TEST_TEMP_DIR/one/commit-msgs/top.txt'" ]
+  bash -c "${lines[1]#! }"
+  [ "$(git rev-list --count HEAD)" -eq 2 ]
+}
+
+@test "commit-plan: a blob patch that changes after the message is held as changed" {
+  session "$S1" one
+  row "$S1" idle
+  shared_patches
+  message one top 202611110900 "$(blob_of "$TEST_TEMP_DIR/top.patch")"
+  cp "$TEST_TEMP_DIR/bottom.patch" "$TEST_TEMP_DIR/top.patch"
+  run_plan
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Plan for $REPO: 0 commits" ]
+  [[ "$output" == *"held: changed $TEST_TEMP_DIR/one/commit-msgs/top.txt"* ]] || false
+}
+
+@test "commit-plan: a blob patch that changes after the plan stops the printed line" {
+  session "$S1" one
+  row "$S1" idle
+  shared_patches
+  git checkout -q -- shared.txt
+  message one top 202611110900 "$(blob_of "$TEST_TEMP_DIR/top.patch")"
+  run_plan
+  [ "$status" -eq 0 ]
+  cp "$TEST_TEMP_DIR/bottom.patch" "$TEST_TEMP_DIR/top.patch"
+  run bash -c "${lines[1]#! }"
+  [ "$status" -ne 0 ]
+  [ "$(git rev-list --count HEAD)" -eq 1 ]
+  git diff --cached --quiet
+}
+
+@test "commit-plan: a mixed message whose patch changes after the plan stages nothing" {
+  session "$S1" one
+  row "$S1" idle
+  echo a2 >> a/file
+  shared_patches
+  git checkout -q -- shared.txt
+  message one mixed 202611110900 "path a" "$(blob_of "$TEST_TEMP_DIR/top.patch")"
+  run_plan
+  [ "$status" -eq 0 ]
+  [[ "${lines[1]}" == "! [ "*"] && git add -- '$REPO/a' && "* ]] || false
+  cp "$TEST_TEMP_DIR/bottom.patch" "$TEST_TEMP_DIR/top.patch"
+  run bash -c "${lines[1]#! }"
+  [ "$status" -ne 0 ]
+  [ "$(git rev-list --count HEAD)" -eq 1 ]
+  git diff --cached --quiet
+}
+
+@test "commit-plan: a two-patch message whose second patch changes after the plan stages nothing" {
+  session "$S1" one
+  row "$S1" idle
+  shared_patches
+  git checkout -q -- shared.txt
+  message one both 202611110900 "$(blob_of "$TEST_TEMP_DIR/top.patch")" "$(blob_of "$TEST_TEMP_DIR/bottom.patch")"
+  run_plan
+  [ "$status" -eq 0 ]
+  { echo "# edited after the plan"; cat "$TEST_TEMP_DIR/bottom.patch"; } > "$TEST_TEMP_DIR/b.tmp"
+  mv "$TEST_TEMP_DIR/b.tmp" "$TEST_TEMP_DIR/bottom.patch"
+  run bash -c "${lines[1]#! }"
+  [ "$status" -ne 0 ]
+  [ "$(git rev-list --count HEAD)" -eq 1 ]
+  git diff --cached --quiet
+}
+
+@test "commit-plan: a blob entry whose hash is not hex is held as stale" {
+  session "$S1" one
+  row "$S1" idle
+  shared_patches
+  message one top 202611110900 "blob x];touch${IFS:0:1}pwned;[ $TEST_TEMP_DIR/top.patch"
+  run_plan
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"held: stale $TEST_TEMP_DIR/one/commit-msgs/top.txt"* ]] || false
+  [[ "$output" != *"! "* ]] || false
 }
 
 @test "commit-plan: a printed patch line run from a subdirectory stages the files outside it" {
@@ -471,7 +665,7 @@ run_plan() {
   [[ "$output" == *"excluded: $TEST_TEMP_DIR/one/commit-msgs/m1.txt has no entry left"* ]] || false
 }
 
-@test "commit-plan: a patch with a quoted rename name holds its message under --exclude" {
+@test "commit-plan: a patch with a quoted rename name is excluded with its path" {
   session "$S1" one
   row "$S1" idle
   printf 'x\n' > "logs/old	.txt"
@@ -483,7 +677,7 @@ run_plan() {
   run_plan --exclude logs
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "Plan for $REPO: 0 commits" ]
-  [[ "$output" == *"held: excluded $TEST_TEMP_DIR/one/commit-msgs/m1.txt"*"a file name is unreadable"* ]] || false
+  [[ "$output" == *"excluded: patch $TEST_TEMP_DIR/quoted.patch from $TEST_TEMP_DIR/one/commit-msgs/m1.txt"* ]] || false
 }
 
 @test "commit-plan: a patch with a quoted name and a path of another message stop with U005" {
@@ -499,9 +693,192 @@ run_plan() {
   message two m2 202611111000 "path logs"
   run_plan
   [ "$status" -eq 1 ]
-  [[ "$output" == *"U005"*"is unreadable"* ]] || false
+  [[ "$output" == *"U005"*"holds file"* ]] || false
   [[ "$output" == *"m1.txt"* ]] || false
   [[ "$output" == *"m2.txt"* ]] || false
+}
+
+@test "commit-plan: an unreadable patch name does not supersede in one folder, and stops with U005" {
+  session "$S1" one
+  row "$S1" idle
+  odd="logs/od"$'\n'"d.txt"
+  printf 'x\n' > "$odd"
+  git add -A && git commit -qm odd
+  printf 'y\n' >> "$odd"
+  git diff > "$TEST_TEMP_DIR/newline.patch"
+  git apply --cached --check "$TEST_TEMP_DIR/newline.patch"
+  message one m1 202611110900 "patch $TEST_TEMP_DIR/newline.patch"
+  message one m2 202611111000 "path logs"
+  run_plan
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"U005"*"is unreadable"* ]] || false
+  [[ "$output" != *"held: superseded"* ]] || false
+}
+
+@test "commit-plan: the new bytes of a changed patch do not supersede, and stop with U005" {
+  session "$S1" one
+  row "$S1" idle
+  shared_patches
+  message one m1 202611110900 "path shared.txt"
+  message one m2 202611111000 "$(blob_of "$TEST_TEMP_DIR/top.patch")"
+  cp "$TEST_TEMP_DIR/bottom.patch" "$TEST_TEMP_DIR/top.patch"
+  run_plan
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"U005"*"is not proven to be the one that the message names"* ]] || false
+  [[ "$output" == *"m2.txt is held"* ]] || false
+  [[ "$output" != *"held: superseded"* ]] || false
+  [[ "$output" != *"! git"* ]] || false
+}
+
+@test "commit-plan: a newer message that is held as changed supersedes an older one by its path entry" {
+  session "$S1" one
+  row "$S1" idle
+  shared_patches
+  echo a2 >> a/file
+  message one m1 202611110900 "path a"
+  message one m2 202611111000 "path a/file" "$(blob_of "$TEST_TEMP_DIR/top.patch")"
+  cp "$TEST_TEMP_DIR/bottom.patch" "$TEST_TEMP_DIR/top.patch"
+  run_plan
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Plan for $REPO: 0 commits" ]
+  [[ "$output" == *"held: changed $TEST_TEMP_DIR/one/commit-msgs/m2.txt"* ]] || false
+  [[ "$output" == *"held: superseded $TEST_TEMP_DIR/one/commit-msgs/m1.txt (by the newer $TEST_TEMP_DIR/one/commit-msgs/m2.txt, which takes the same path and is held)"* ]] || false
+}
+
+@test "commit-plan: a blob patch with a hash that is not hex does not supersede, and stops with U005" {
+  session "$S1" one
+  row "$S1" idle
+  shared_patches
+  message one m1 202611110900 "path shared.txt"
+  message one m2 202611111000 "blob nothex $TEST_TEMP_DIR/top.patch"
+  run_plan
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"U005"*"is not proven"* ]] || false
+  [[ "$output" != *"held: superseded"* ]] || false
+}
+
+@test "commit-plan: an unreadable name in a newer held patch stops the older path message with U005" {
+  session "$S1" one
+  row "$S1" idle
+  odd="logs/od"$'\n'"d.txt"
+  printf 'x\n' > "$odd"
+  git add -A && git commit -qm odd
+  printf 'y\n' >> "$odd"
+  git diff > "$TEST_TEMP_DIR/newline.patch"
+  message one m1 202611110900 "path logs"
+  message one m2 202611111000 "patch $TEST_TEMP_DIR/newline.patch" "path b"
+  run_plan
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"U005"*"is unreadable"* ]] || false
+  [[ "$output" == *"m2.txt is held"* ]] || false
+  [[ "$output" != *"! git"* ]] || false
+}
+
+@test "commit-plan: an unreadable name in an older held patch keeps the line of the newer path message" {
+  session "$S1" one
+  row "$S1" idle
+  odd="logs/od"$'\n'"d.txt"
+  printf 'x\n' > "$odd"
+  git add -A && git commit -qm odd
+  printf 'y\n' >> "$odd"
+  git diff > "$TEST_TEMP_DIR/newline.patch"
+  message one m1 202611110900 "patch $TEST_TEMP_DIR/newline.patch" "path b"
+  message one m2 202611111000 "path logs"
+  run_plan
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Plan for $REPO: 1 commit" ]
+  [[ "${lines[1]}" == *"/one/commit-msgs/m2.txt'" ]] || false
+  [[ "$output" == *"held: partial $TEST_TEMP_DIR/one/commit-msgs/m1.txt"* ]] || false
+}
+
+@test "commit-plan: an unreadable name in a held patch of another folder stops with U005" {
+  session "$S1" one
+  session "$S2" two
+  row "$S1" idle
+  row "$S2" idle
+  odd="logs/od"$'\n'"d.txt"
+  printf 'x\n' > "$odd"
+  git add -A && git commit -qm odd
+  printf 'y\n' >> "$odd"
+  git diff > "$TEST_TEMP_DIR/newline.patch"
+  message one m1 202611110900 "patch $TEST_TEMP_DIR/newline.patch" "path b"
+  message two m2 202611111000 "path logs"
+  run_plan
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"U005"*"is unreadable"* ]] || false
+  [[ "$output" == *"m1.txt is held"* ]] || false
+}
+
+@test "commit-plan: a newer message that is held as partial supersedes an older one" {
+  session "$S1" one
+  row "$S1" idle
+  echo a2 >> a/file
+  message one m1 202611110900 "path a"
+  message one m2 202611111000 "path a" "path b"
+  run_plan
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Plan for $REPO: 0 commits" ]
+  [[ "$output" == *"held: partial $TEST_TEMP_DIR/one/commit-msgs/m2.txt"* ]] || false
+  [[ "$output" == *"held: superseded $TEST_TEMP_DIR/one/commit-msgs/m1.txt"*"and is held)"* ]] || false
+}
+
+@test "commit-plan: a newer held message supersedes only by its entries that are not committed" {
+  session "$S1" one
+  row "$S1" idle
+  echo new > b/other
+  echo a2 >> a/file
+  message one m1 202611110900 "path b"
+  message one m2 202611111000 "path a" "path b/file"
+  run_plan
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Plan for $REPO: 1 commit" ]
+  [[ "${lines[1]}" == *"/one/commit-msgs/m1.txt'" ]] || false
+  [[ "$output" == *"held: partial $TEST_TEMP_DIR/one/commit-msgs/m2.txt (no change: path b/file)"* ]] || false
+  [[ "$output" != *"held: superseded"* ]] || false
+}
+
+@test "commit-plan: a held message of another folder on the same path does not supersede, and stops with U005" {
+  session "$S1" one
+  session "$S2" two
+  row "$S1" idle
+  row "$S2" idle
+  echo a2 >> a/file
+  message one m1 202611110900 "path a"
+  message two m2 202611111000 "path a" "path b"
+  run_plan
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"U005"*"overlap"* ]] || false
+  [[ "$output" == *"m2.txt is held"* ]] || false
+  [[ "$output" != *"held: superseded"* ]] || false
+  [[ "$output" != *"! git"* ]] || false
+}
+
+@test "commit-plan: an older held message of another folder on the same path stops with U005" {
+  session "$S1" one
+  session "$S2" two
+  row "$S1" idle
+  row "$S2" idle
+  echo a2 >> a/file
+  message two m1 202611110900 "path a" "path b"
+  message one m2 202611111000 "path a"
+  run_plan
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"U005"*"m1.txt is held"* ]] || false
+}
+
+@test "commit-plan: a held message of another folder on another path keeps the line" {
+  session "$S1" one
+  session "$S2" two
+  row "$S1" idle
+  row "$S2" idle
+  echo a2 >> a/file
+  echo new > logs/new
+  message one m1 202611110900 "path logs"
+  message two m2 202611111000 "path a" "path b"
+  run_plan
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Plan for $REPO: 1 commit" ]
+  [[ "${lines[1]}" == *"/one/commit-msgs/m1.txt'" ]] || false
 }
 
 @test "commit-plan: a patch with a quoted name and no path message gets one line" {

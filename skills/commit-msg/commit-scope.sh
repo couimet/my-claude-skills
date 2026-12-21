@@ -30,7 +30,13 @@
 # of the flags, with each path as the caller gave it:
 #
 #   # scope: path <path>
-#   # scope: patch <file>
+#   # scope: blob <hash> <file>
+#
+# <hash> is `git hash-object --no-filters <file>` when the record prints.
+# /commit-plan holds the message when the patch file no longer has that hash,
+# so a patch that changes after the message is never staged under it. The
+# hash holds no space, so the file name after it can hold spaces. /commit-plan
+# still reads the older `# scope: patch <file>` line, which has no hash.
 #
 # /commit-msg writes these lines at the top of the message file, and
 # /commit-plan reads them. `git -c core.commentChar='#' commit --cleanup=strip`
@@ -48,10 +54,11 @@
 # Exit codes:
 #   0  — the diff or the record is on stdout
 #   1  — error (see stderr): J001 usage, J002 not in a git repository or no
-#        HEAD commit, J003 a path with no change, outside the repository,
-#        or not literal, J004 a patch file that is missing, holds no diff, or
-#        has a section with no readable file name, J005 a file in a path and
-#        in a patch file
+#        HEAD commit, J003 a path with no change, outside the repository, or
+#        not literal, or an untracked file that cannot be read, has a newline
+#        in its name, or cannot be diffed,
+#        J004 a patch file that is missing, holds no diff, has a section
+#        with no readable file name, or cannot be hashed, J005 a file in a path and in a patch file
 
 set -euo pipefail
 
@@ -115,6 +122,14 @@ cd "$top"
 git rev-parse --verify --quiet HEAD >/dev/null \
   || die "$ERR_REPO" "the repository has no HEAD commit, so a scope has no base"
 
+# NUL-delimited name records live in a file: a shell variable cannot hold a NUL
+# byte, and the loops read the file directly, so kcov sees each loop body run.
+# kcov never marks a line that only closes a redirect, such as `done < file`
+# or `} > file`, although the block above it runs. Each such line carries a
+# kcov-exclude-line marker.
+names_file="$(mktemp)"
+trap 'rm -f "$names_file"' EXIT
+
 paths=()
 patches=()
 for i in "${!kinds[@]}"; do
@@ -136,8 +151,14 @@ for p in ${paths[@]+"${paths[@]}"}; do
   rc=0
   git diff HEAD --quiet -- "$p" 2>/dev/null || rc=$?
   [ "$rc" -le 1 ] || die "$ERR_PATH" "path '$p' is outside the repository"
+  git ls-files --others --exclude-standard --full-name -z -- "$p" > "$names_file"
+  while IFS= read -r -d '' new_file; do
+    case "$new_file" in
+      *$'\n'*) die "$ERR_PATH" "an untracked file name holds a newline; the scope cannot print it" ;;
+    esac
+  done < "$names_file" # kcov-exclude-line
   [ "$rc" -eq 1 ] && continue
-  [ -n "$(git ls-files --others --exclude-standard -- "$p")" ] && continue
+  [ -s "$names_file" ] && continue
   die "$ERR_PATH" "path '$p' has no change against HEAD"
 done
 
@@ -146,21 +167,21 @@ for f in ${patches[@]+"${patches[@]}"}; do
   [ -f "$f" ] || die "$ERR_PATCH" "patch file '$f' does not exist"
   grep -q '^diff --git ' "$f" || die "$ERR_PATCH" "patch file '$f' holds no 'diff --git' section"
   patch_names "$f" >/dev/null \
-    || die "$ERR_PATCH" "patch file '$f' has a section whose file name the script cannot read, such as a quoted name"
+    || die "$ERR_PATCH" "patch file '$f' has a section whose file name the script cannot read"
 done
 
 # --- Check that no file is in a path and in a patch ---
 # The loops read a here-string, not a process substitution: kcov marks the
 # `done < <(...)` line of a loop as missed even when the loop runs.
 if [ "${#paths[@]}" -gt 0 ] && [ "${#patches[@]}" -gt 0 ]; then
-  path_files="$(
-    git diff HEAD --name-only -- "${paths[@]}"
-    git ls-files --others --exclude-standard --full-name -- "${paths[@]}"
-  )"
+  {
+    git diff HEAD --name-only -z -- "${paths[@]}"
+    git ls-files --others --exclude-standard --full-name -z -- "${paths[@]}"
+  } > "$names_file" # kcov-exclude-line
   for f in "${patches[@]}"; do
     while IFS= read -r target; do
       [ -n "$target" ] || continue
-      if printf '%s\n' "$path_files" | grep -Fxq -- "$target"; then
+      if grep -Fqxz -- "$target" "$names_file"; then
         die "$ERR_OVERLAP" "file '$target' is in a --path and in patch file '$f'"
       fi
     done <<<"$(patch_names "$f")"
@@ -169,20 +190,36 @@ fi
 
 # --- Output ---
 if [ "$record" -eq 1 ]; then
+  # Hash each patch before the first line prints, so a patch that goes away
+  # after its check gives J004 and no record, not a record with no hash.
+  hashes=()
   for i in "${!kinds[@]}"; do
-    printf '# scope: %s %s\n' "${kinds[$i]}" "${values[$i]}"
+    hashes[i]=""
+    [ "${kinds[$i]}" = "patch" ] || continue
+    hashes[i]="$(git hash-object --no-filters -- "${values[$i]}" 2>/dev/null)" \
+      || die "$ERR_PATCH" "patch file '${values[$i]}' cannot be hashed"
+  done
+  for i in "${!kinds[@]}"; do
+    if [ "${kinds[$i]}" = "patch" ]; then
+      printf '# scope: blob %s %s\n' "${hashes[$i]}" "${values[$i]}"
+    else
+      printf '# scope: %s %s\n' "${kinds[$i]}" "${values[$i]}"
+    fi
   done
   exit 0
 fi
 
 if [ "${#paths[@]}" -gt 0 ]; then
   git diff HEAD -- "${paths[@]}"
-  while IFS= read -r new_file; do
-    [ -n "$new_file" ] || continue
+  git ls-files --others --exclude-standard --full-name -z -- "${paths[@]}" > "$names_file"
+  while IFS= read -r -d '' new_file; do
+    [ -L "$new_file" ] || [ -r "$new_file" ] || die "$ERR_PATH" "untracked file '$new_file' cannot be read"
+    rc=0
     # git diff --no-index exits 1 when the files differ, which is the case
-    # for each new file.
-    git diff --no-index -- /dev/null "$new_file" || [ "$?" -eq 1 ]
-  done <<<"$(git ls-files --others --exclude-standard --full-name -- "${paths[@]}")"
+    # for each new file. Any other status is an error.
+    git diff --no-index -- /dev/null "$new_file" || rc=$?
+    [ "$rc" -le 1 ] || die "$ERR_PATH" "git diff failed on untracked file '$new_file'"
+  done < "$names_file" # kcov-exclude-line
 fi
 for f in ${patches[@]+"${patches[@]}"}; do
   sed -n '/^diff --git /,$p' "$f"
